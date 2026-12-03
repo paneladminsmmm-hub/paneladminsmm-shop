@@ -315,6 +315,19 @@ async function setupDatabase() {
     ON CONFLICT(setting_key) DO NOTHING
   `);
 
+  /* FIX: Remove old provider_id-only unique constraint/index */
+
+  await db(`
+    ALTER TABLE services
+    DROP CONSTRAINT IF EXISTS services_provider_id_key
+  `);
+
+  await db(`
+    DROP INDEX IF EXISTS services_provider_id_key
+  `);
+
+  /* Remove duplicate provider services before creating composite unique index */
+
   await db(`
     DELETE FROM services a USING services b
     WHERE a.id>b.id AND a.provider_id IS NOT NULL
