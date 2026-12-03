@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const express = require("express");
@@ -51,11 +50,16 @@ const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "admin";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 
+/* RAINOSHK API */
+
 const PROVIDER_URL = String(
-  process.env.SOCIALADD_API_URL || "https://socialadd.in/api/v2"
+  process.env.RAINOSHK_API_URL || "https://rainoshksmm.shop/api/v2"
 ).trim();
 
-const PROVIDER_KEY = String(process.env.SOCIALADD_API_KEY || "").trim();
+const PROVIDER_KEY = String(
+  process.env.RAINOSHK_API_KEY || ""
+).trim();
+
 const UPI_ID = process.env.UPI_ID || "";
 const SESSION_SECRET = process.env.SESSION_SECRET || "";
 
@@ -446,9 +450,6 @@ function createUserSession(req, user, res, remember = true) {
 
 function page(title, body, user = null) {
   const isAdmin = Boolean(user?.is_admin);
-  const adminPage = isAdmin && (
-    title === "Admin Dashboard" || title.startsWith("Admin ")
-  );
 
   const adminMenu = isAdmin ? `
     <div class="menu-title">ADMIN PANEL</div>
@@ -538,7 +539,6 @@ td{color:#25334f}
 .muted{color:#74809b;font-size:12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .form-card{max-width:650px;margin:20px auto}
-.customer-main{max-width:900px;margin:22px auto;padding:0 12px 100px}
 .customer-menu{display:flex;flex-wrap:wrap;gap:10px;padding:12px;background:white}
 .customer-menu a{padding:10px;color:#16894b}
 .social-float{position:fixed;right:14px;bottom:14px;display:flex;gap:9px;z-index:30}
@@ -549,9 +549,6 @@ td{color:#25334f}
 .progress{height:9px;border-radius:20px;background:#e8edf5;overflow:hidden;margin:10px 0}
 .progress span{display:block;height:100%;background:#0ab879}
 .mobile-menu{display:none}
-
-/* VIDEO STYLE CUSTOMER PANEL */
-
 .customer-topbar{height:66px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 17px;border-bottom:1px solid #e8eee9;position:sticky;top:0;z-index:50}
 .customer-brand{font-weight:900;color:#159b55;font-size:19px;letter-spacing:.3px}
 .hamburger{width:43px;height:43px;border-radius:12px;background:#eaf8ef;color:#159b55;font-size:24px;display:flex;align-items:center;justify-content:center;padding:0}
@@ -671,24 +668,42 @@ function closeCustomerMenu(){
 </html>`;
 }
 
-/* API PROVIDER */
+/* RAINOSHK API PROVIDER */
 
 async function providerRequest(params) {
-  if (!PROVIDER_KEY) throw new Error("SocialAdd API key missing");
+  if (!PROVIDER_KEY) {
+    throw new Error("Rainoshk API key missing");
+  }
 
-  const body = new URLSearchParams({ key: PROVIDER_KEY, ...params });
+  const body = new URLSearchParams({
+    key: PROVIDER_KEY,
+    ...params
+  });
 
   const response = await fetch(PROVIDER_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
     body,
     signal: AbortSignal.timeout(30000)
   });
 
-  const data = await response.json().catch(() => ({}));
+  const text = await response.text();
 
-  if (!response.ok || data.error) {
-    throw new Error(data.error || `Provider HTTP ${response.status}`);
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("Rainoshk returned an invalid response");
+  }
+
+  if (!response.ok) {
+    throw new Error(`Rainoshk HTTP ${response.status}`);
+  }
+
+  if (!Array.isArray(data) && data?.error) {
+    throw new Error(String(data.error));
   }
 
   return data;
@@ -1105,9 +1120,13 @@ app.post("/order", requireLogin, async (req, res, next) => {
     const service = sr.rows[0];
     if (!service) throw new Error("Instagram service not found");
 
-    if (service.provider_source === "socialadd" &&
+    if (service.provider_source === "rainoshk" &&
         (await setting("provider_enabled") !== "true" || !PROVIDER_KEY || !service.provider_id)) {
-      throw new Error("Provider API is disabled or service configuration missing");
+      throw new Error("Rainoshk API is disabled or service configuration missing");
+    }
+
+    if (service.provider_source !== "rainoshk") {
+      throw new Error("This service is not connected to Rainoshk. Please import the Rainoshk services.");
     }
 
     const quantity = Number(req.body.quantity);
@@ -1141,42 +1160,42 @@ app.post("/order", requireLogin, async (req, res, next) => {
     orderId = or.rows[0].id;
     await client.query("COMMIT");
 
-    if (service.provider_source === "socialadd") {
+    try {
+      const data = await providerRequest({
+        action: "add",
+        service: String(service.provider_id),
+        link,
+        quantity: String(quantity)
+      });
+
+      if (!data.order) throw new Error(data.error || "Rainoshk order ID missing");
+
+      await db(
+        "UPDATE orders SET provider_order_id=$1,status='Processing' WHERE id=$2",
+        [String(data.order), orderId]
+      );
+    } catch (pe) {
+      const rc = await pool.connect();
       try {
-        const data = await providerRequest({
-          action: "add", service: String(service.provider_id),
-          link, quantity: String(quantity)
-        });
+        await rc.query("BEGIN");
+        const lock = await rc.query("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId]);
 
-        if (!data.order) throw new Error(data.error || "Provider order ID missing");
+        if (lock.rows[0]?.status === "Pending") {
+          await rc.query("UPDATE users SET balance=balance+$1 WHERE id=$2",
+            [lock.rows[0].charge, lock.rows[0].user_id]);
+          await rc.query(
+            "UPDATE orders SET status='Provider Error - Refunded' WHERE id=$1",
+            [orderId]
+          );
+        }
 
-        await db(
-          "UPDATE orders SET provider_order_id=$1,status='Processing' WHERE id=$2",
-          [String(data.order), orderId]
-        );
-      } catch (pe) {
-        const rc = await pool.connect();
-        try {
-          await rc.query("BEGIN");
-          const lock = await rc.query("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [orderId]);
+        await rc.query("COMMIT");
+      } catch (e) {
+        await rc.query("ROLLBACK").catch(() => {});
+        console.error("Automatic refund error:", e);
+      } finally { rc.release(); }
 
-          if (lock.rows[0]?.status === "Pending") {
-            await rc.query("UPDATE users SET balance=balance+$1 WHERE id=$2",
-              [lock.rows[0].charge, lock.rows[0].user_id]);
-            await rc.query(
-              "UPDATE orders SET status='Provider Error - Refunded' WHERE id=$1",
-              [orderId]
-            );
-          }
-
-          await rc.query("COMMIT");
-        } catch (e) {
-          await rc.query("ROLLBACK").catch(() => {});
-          console.error("Automatic refund error:", e);
-        } finally { rc.release(); }
-
-        console.error("Provider order failed:", pe.message);
-      }
+      console.error("Rainoshk order failed:", pe.message);
     }
 
     res.redirect("/orders");
@@ -1483,16 +1502,16 @@ app.post("/admin/services-toggle", requireLogin, requireAdmin, async (req, res, 
   } catch (e) { next(e); }
 });
 
-/* PROVIDER PAGE */
+/* RAINOSHK PROVIDER PAGE */
 
 app.get("/admin/provider", requireLogin, requireAdmin, async (req, res, next) => {
   try {
     const enabled = await setting("provider_enabled");
     res.send(page("Admin Provider", `
       <div class="admin-heading"><div><h1>API Provider Management</h1>
-      <p>Manage your SocialAdd API connection</p></div></div>
+      <p>Manage your Rainoshk API connection</p></div></div>
       <div class="card">
-        <h3>SocialAdd Provider</h3>
+        <h3>Rainoshk Provider</h3>
         <p>Connection status: <b>${enabled === "true" ? "Enabled" : "Disabled"}</b></p>
         <p>API URL: ${esc(PROVIDER_URL)}</p>
         <p>API key: ${PROVIDER_KEY ? "Configured" : "Missing"}</p>
@@ -1510,23 +1529,24 @@ app.get("/admin/provider", requireLogin, requireAdmin, async (req, res, next) =>
 app.post("/admin/provider-test", requireLogin, requireAdmin, async (req, res) => {
   try {
     const d = await providerRequest({ action: "balance" });
-    res.send(page("Admin Provider", message("API response: " + JSON.stringify(d)), req.session.user));
+    res.send(page("Admin Provider", message("Rainoshk API response: " + JSON.stringify(d)), req.session.user));
   } catch (e) {
-    res.status(500).send(page("Admin Provider", message("Provider Error: " + e.message), req.session.user));
+    res.status(500).send(page("Admin Provider", message("Rainoshk Error: " + e.message), req.session.user));
   }
 });
 
-/* IMPORT INSTAGRAM SERVICES */
+/* IMPORT INSTAGRAM SERVICES FROM RAINOSHK */
 
 app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
   try {
     if (await setting("provider_enabled") !== "true") {
-      throw new Error("Provider API is disabled");
+      throw new Error("Rainoshk Provider API is disabled");
     }
 
     const list = await providerRequest({ action: "services" });
-    if (!Array.isArray(list)) throw new Error("Invalid provider response");
+    if (!Array.isArray(list)) throw new Error("Invalid Rainoshk services response");
 
+    // पुरानी SocialAdd services को disable करें ताकि पुराने IDs Rainoshk पर न जाएं।
     await db("UPDATE services SET active=FALSE WHERE provider_source='socialadd'");
 
     let imported = 0;
@@ -1542,7 +1562,9 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
       }
 
       const group = getInstagramGroup(name, rawCategory);
-      if (!group || !INSTAGRAM_GROUPS.includes(group)) { skipped++; continue; }
+      if (!group || !INSTAGRAM_GROUPS.includes(group)) {
+        skipped++; continue;
+      }
 
       const providerRate = Number(item.rate || 0);
       const min = Number(item.min || 1);
@@ -1554,7 +1576,9 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
         skipped++; continue;
       }
 
+      // पुराना INR selling rate formula वही: Provider Rate × 2
       const sellingRate = providerRate * 2;
+
       const average = String(item.average_time || item.avg_time ||
         item.averageTime || item.time || "").slice(0, 200);
       const description = String(item.description || "").slice(0, 5000);
@@ -1565,7 +1589,7 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
           provider_id,provider_source,provider_type,name,category,service_group,
           description,average_time,rate,provider_rate,min,max,active
         )
-        VALUES($1,'socialadd',$2,$3,'Instagram',$4,$5,$6,$7,$8,$9,$10,TRUE)
+        VALUES($1,'rainoshk',$2,$3,'Instagram',$4,$5,$6,$7,$8,$9,$10,TRUE)
         ON CONFLICT(provider_source,provider_id) WHERE provider_id IS NOT NULL
         DO UPDATE SET provider_type=EXCLUDED.provider_type,name=EXCLUDED.name,
         category='Instagram',service_group=EXCLUDED.service_group,
@@ -1575,11 +1599,12 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
         [providerId, providerType, name, group, description, average,
           sellingRate, providerRate, min, max]
       );
+
       imported++;
     }
 
     res.send(page("Admin Services", message(
-      `Imported or updated: ${imported}. Skipped: ${skipped}.`
+      `Rainoshk Imported or Updated: ${imported}. Skipped: ${skipped}.`
     ), req.session.user));
   } catch (e) {
     res.status(500).send(page("Admin Services", message(e.message), req.session.user));
