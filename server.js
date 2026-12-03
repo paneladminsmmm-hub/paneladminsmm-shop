@@ -1641,7 +1641,7 @@ app.get("/admin/provider", requireLogin, requireAdmin, async (req, res, next) =>
         </form>
 
         <form method="POST" action="/admin/import">
-          <button>Delete Old Provider Services & Import All Rainoshk Services</button>
+          <button>Import All Rainoshk Services</button>
         </form>
 
         <p class="muted">
