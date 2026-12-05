@@ -98,10 +98,6 @@ function message(v) {
   return `<div class="notice">${esc(v)}</div>`;
 }
 
-function cleanCategory(v) {
-  return String(v || "Other").replace(/[<>]/g, "").trim().slice(0, 120);
-}
-
 function isInstagramService(name, category) {
   return /\binstagram\b|\binsta\b/i.test(`${name || ""} ${category || ""}`);
 }
@@ -131,10 +127,19 @@ function socialSupportLinks() {
   return `
     <div class="social-float">
       <a class="social-float-btn wa" href="${esc(WHATSAPP_LINK)}"
-        target="_blank" rel="noopener">WA</a>
+      target="_blank" rel="noopener">WA</a>
       <a class="social-float-btn tg" href="${esc(TELEGRAM_LINK)}"
-        target="_blank" rel="noopener">TG</a>
+      target="_blank" rel="noopener">TG</a>
     </div>`;
+}
+
+function referralCode() {
+  return "ROYAL" + crypto.randomBytes(4).toString("hex").toUpperCase();
+}
+
+function validAmount(value, min = 1, max = 100000) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= min && n <= max;
 }
 
 /* POSTGRES SESSION */
@@ -210,7 +215,10 @@ async function setupDatabase() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id TEXT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT FALSE;
-    ALTER TABLE users ADD COLUMN IF NOT EXISTS balance NUMERIC(14,2) DEFAULT 0
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS balance NUMERIC(14,2) DEFAULT 0;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INTEGER;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS api_key TEXT
   `);
 
   await db(`
@@ -315,14 +323,67 @@ async function setupDatabase() {
   `);
 
   await db(`
+    CREATE TABLE IF NOT EXISTS transfers(
+      id SERIAL PRIMARY KEY,
+      sender_id INTEGER REFERENCES users(id),
+      receiver_id INTEGER REFERENCES users(id),
+      amount NUMERIC(14,2) NOT NULL,
+      status TEXT DEFAULT 'Completed',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+
+  await db(`
+    CREATE TABLE IF NOT EXISTS referrals(
+      id SERIAL PRIMARY KEY,
+      referrer_id INTEGER REFERENCES users(id),
+      referred_user_id INTEGER REFERENCES users(id),
+      bonus NUMERIC(14,2) DEFAULT 0,
+      status TEXT DEFAULT 'Pending',
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      UNIQUE(referred_user_id)
+    )
+  `);
+
+  await db(`
+    CREATE TABLE IF NOT EXISTS user_api_logs(
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id),
+      action TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+
+  await db(`
     CREATE INDEX IF NOT EXISTS user_sessions_expire_idx
     ON user_sessions(expire)
   `);
 
   await db(`
     INSERT INTO panel_settings(setting_key,setting_value)
-    VALUES('provider_enabled','true'),('services_enabled','true')
+    VALUES
+      ('provider_enabled','true'),
+      ('services_enabled','true'),
+      ('referral_enabled','true'),
+      ('referral_bonus','5'),
+      ('terms_text','Please use our services responsibly.'),
+      ('rules_text','Do not use our services for illegal activities.')
     ON CONFLICT(setting_key) DO NOTHING
+  `);
+
+  await db(`
+    UPDATE users SET referral_code='ROYAL'||UPPER(SUBSTRING(MD5(RANDOM()::TEXT),1,8))
+    WHERE referral_code IS NULL
+  `);
+
+  await db(`
+    CREATE UNIQUE INDEX IF NOT EXISTS users_referral_code_unique
+    ON users(referral_code) WHERE referral_code IS NOT NULL
+  `);
+
+  await db(`
+    CREATE UNIQUE INDEX IF NOT EXISTS users_api_key_unique
+    ON users(api_key) WHERE api_key IS NOT NULL
   `);
 
   await db(`
@@ -364,9 +425,9 @@ async function setupDatabase() {
     if (!old.rows.length) {
       const hash = await bcrypt.hash(ADMIN_PASSWORD, 12);
       await db(
-        `INSERT INTO users(username,email,password_hash,password,is_admin)
-         VALUES($1,$2,$3,$3,TRUE) ON CONFLICT(username) DO NOTHING`,
-        [ADMIN_USERNAME, ADMIN_EMAIL || null, hash]
+        `INSERT INTO users(username,email,password_hash,password,is_admin,referral_code)
+         VALUES($1,$2,$3,$3,TRUE,$4) ON CONFLICT(username) DO NOTHING`,
+        [ADMIN_USERNAME, ADMIN_EMAIL || null, hash, referralCode()]
       );
     }
   }
@@ -401,7 +462,9 @@ function requireLogin(req, res, next) {
 
 async function requireAdmin(req, res, next) {
   try {
-    if (!req.session.user?.id) return res.status(403).send("Admin access required");
+    if (!req.session.user?.id) {
+      return res.status(403).send("Admin access required");
+    }
 
     const r = await db("SELECT is_admin FROM users WHERE id=$1", [req.session.user.id]);
 
@@ -428,12 +491,7 @@ function createUserSession(req, user, res, remember = true) {
       is_admin: Boolean(user.is_admin)
     };
 
-    if (remember) {
-      req.session.cookie.maxAge = 7 * 86400000;
-    } else {
-      req.session.cookie.expires = false;
-      req.session.cookie.maxAge = null;
-    }
+    req.session.cookie.maxAge = remember ? 7 * 86400000 : null;
 
     req.session.save(err => {
       if (err) return res.status(500).send("Session save error");
@@ -446,9 +504,6 @@ function createUserSession(req, user, res, remember = true) {
 
 function page(title, body, user = null) {
   const isAdmin = Boolean(user?.is_admin);
-  const adminPage = isAdmin && (
-    title === "Admin Dashboard" || title.startsWith("Admin ")
-  );
 
   const adminMenu = isAdmin ? `
     <div class="menu-title">ADMIN PANEL</div>
@@ -459,6 +514,8 @@ function page(title, body, user = null) {
     <a class="menu-link" href="/admin/payments">▣ Add Funds / Payments</a>
     <a class="menu-link" href="/admin/refunds">↩ Refund Management</a>
     <a class="menu-link" href="/admin/transactions">⇄ Transactions History</a>
+    <a class="menu-link" href="/admin/transfers">💸 Transfer History</a>
+    <a class="menu-link" href="/admin/referrals">🎁 Referral Management</a>
     <a class="menu-link" href="/admin/provider">☁ API Provider</a>
     <a class="menu-link" href="/admin/reports">▥ Reports & Analytics</a>
     <a class="menu-link" href="/admin/settings">⚙ Website Settings</a>
@@ -473,9 +530,16 @@ function page(title, body, user = null) {
         <div class="drawer-logo">👑 ROYAL PANEL</div>
         <div class="drawer-user">${esc(user.username)}</div>
       </div>
-      <a href="/services">🏠 Dashboard / New Order</a>
+      <a href="/services">🏠 New Order</a>
       <a href="/orders">📦 My Orders</a>
+      <a href="/service-list">🛠 Services</a>
       <a href="/funds">💳 Add Funds</a>
+      <a href="/api">🔑 API / API Key</a>
+      <a href="/refer">🎁 Refer & Earn</a>
+      <a href="/transfer">💸 Transfer Funds</a>
+      <a href="/account">👤 Account</a>
+      <a href="/terms">📄 Terms & Conditions</a>
+      <a href="/rules">📋 Rules</a>
       <a href="/refund">↩ Refund Request</a>
       <a href="/support">🎧 Support</a>
       ${user.is_admin ? '<a href="/admin">⚙ Admin Panel</a>' : ""}
@@ -514,15 +578,12 @@ label{font-weight:bold;font-size:13px;display:block;margin-top:8px}
 .admin-heading p{margin:7px 0;color:#66738f;font-size:13px}
 .card{background:white;border:1px solid #e5e9f4;border-radius:13px;padding:18px;margin:12px 0;box-shadow:0 3px 12px #17213c0a}
 .stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
-.stat-card{color:white;border-radius:13px;padding:20px;min-height:145px;box-shadow:0 5px 14px #17213c18}
-.stat-card .symbol{font-size:27px}
-.stat-card .number{font-size:29px;font-weight:900;margin:12px 0 4px}
-.stat-card .caption{font-size:13px}
+.stat-card{color:white;border-radius:13px;padding:20px;min-height:120px}
+.stat-card .number{font-size:27px;font-weight:900;margin:12px 0 4px}
 .blue{background:linear-gradient(135deg,#2386ff,#0649ed)}
 .purple{background:linear-gradient(135deg,#ca36f5,#8211df)}
 .green{background:linear-gradient(135deg,#09c87b,#008b5a)}
 .orange{background:linear-gradient(135deg,#ff9b08,#f34d0b)}
-.teal{background:linear-gradient(135deg,#08b9ba,#087e91)}
 .content-grid{display:grid;grid-template-columns:1fr 1.6fr;gap:14px}
 .bottom-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .panel-title{font-size:17px;font-weight:800;margin:0 0 16px}
@@ -530,7 +591,6 @@ label{font-weight:bold;font-size:13px;display:block;margin-top:8px}
 table{border-collapse:collapse;width:100%;min-width:560px;font-size:13px}
 th,td{text-align:left;padding:12px 10px;border-bottom:1px solid #edf0f6}
 th{color:#62708d;background:#f8f9fd;white-space:nowrap}
-td{color:#25334f}
 .badge{display:inline-block;padding:5px 9px;border-radius:20px;background:#e9f9f0;color:#07975b;font-size:11px;font-weight:bold}
 .badge.pending{background:#fff3d9;color:#d17a00}
 .badge.failed{background:#ffebeb;color:#d43d3d}
@@ -539,8 +599,6 @@ td{color:#25334f}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 .form-card{max-width:650px;margin:20px auto}
 .customer-main{max-width:900px;margin:22px auto;padding:0 12px 100px}
-.customer-menu{display:flex;flex-wrap:wrap;gap:10px;padding:12px;background:white}
-.customer-menu a{padding:10px;color:#16894b}
 .social-float{position:fixed;right:14px;bottom:14px;display:flex;gap:9px;z-index:30}
 .social-float-btn{width:45px;height:45px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-weight:bold}
 .wa{background:#25d366}.tg{background:#229ed9}
@@ -549,9 +607,6 @@ td{color:#25334f}
 .progress{height:9px;border-radius:20px;background:#e8edf5;overflow:hidden;margin:10px 0}
 .progress span{display:block;height:100%;background:#0ab879}
 .mobile-menu{display:none}
-
-/* VIDEO STYLE CUSTOMER PANEL */
-
 .customer-topbar{height:66px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 17px;border-bottom:1px solid #e8eee9;position:sticky;top:0;z-index:50}
 .customer-brand{font-weight:900;color:#159b55;font-size:19px;letter-spacing:.3px}
 .hamburger{width:43px;height:43px;border-radius:12px;background:#eaf8ef;color:#159b55;font-size:24px;display:flex;align-items:center;justify-content:center;padding:0}
@@ -561,11 +616,10 @@ td{color:#25334f}
 .drawer-head{background:#159b55;color:#fff;padding:25px 16px;margin:0 -15px 12px;border-radius:0 0 18px 18px}
 .drawer-logo{font-weight:900;font-size:20px}
 .drawer-user{font-size:13px;margin-top:8px;opacity:.9}
-.customer-drawer>a{display:block;padding:14px 12px;color:#273b2e;border-radius:10px;font-size:14px;font-weight:700;margin:4px 0}
+.customer-drawer>a{display:block;padding:13px 12px;color:#273b2e;border-radius:10px;font-size:14px;font-weight:700;margin:4px 0}
 .customer-drawer>a:hover{background:#eaf8ef;color:#159b55}
 .drawer-overlay{display:none;position:fixed;inset:0;background:#0007;z-index:90}
 .drawer-overlay.show{display:block}
-.customer-main{max-width:900px;margin:22px auto;padding:0 12px 100px}
 .customer-main .card{border:1px solid #e5eee7;border-radius:16px;box-shadow:0 5px 22px #163c2110}
 .customer-main h2{color:#1b3826}
 .customer-main button{background:#159b55;border-radius:10px}
@@ -580,7 +634,6 @@ td{color:#25334f}
 .auth-card input{border-radius:11px;padding:14px;border-color:#dce9df;margin:7px 0 13px}
 .auth-submit{width:100%;background:#159b55!important;padding:14px!important;border-radius:11px!important;font-size:15px}
 .auth-google{display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid #dce8df;border-radius:11px;padding:13px;color:#304638;font-weight:700;margin-top:14px}
-.auth-google:hover{background:#f4faf5}
 .auth-bottom{text-align:center;font-size:13px;color:#66766b;margin:19px 0 0}
 .auth-bottom a,.forgot-link{color:#159b55;font-weight:800}
 .auth-options{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 16px;font-size:12px}
@@ -595,32 +648,21 @@ td{color:#25334f}
 .customer-welcome{background:linear-gradient(120deg,#159b55,#21b86b);color:white;border-radius:16px;padding:20px;margin-bottom:15px}
 .customer-welcome h2{color:#fff!important;margin:0 0 7px}
 .customer-welcome p{margin:0;font-size:13px;opacity:.9}
-@media(max-width:1000px){
-.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.bottom-grid{grid-template-columns:1fr 1fr}
-}
+@media(max-width:1000px){.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bottom-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:700px){
-.admin-shell{display:block}
-.sidebar{width:100%;display:none}
-.sidebar.show{display:block}
-.admin-content{padding:14px}
-.admin-heading h1{font-size:22px}
-.stat-grid{gap:8px}
-.stat-card{padding:13px;min-height:120px}
-.stat-card .number{font-size:23px}
-.content-grid,.bottom-grid{grid-template-columns:1fr}
-.mobile-menu{display:inline-block}
-.topbar{height:60px;padding:0 12px}
-.customer-main{margin:14px auto;padding:0 10px 100px}
-.auth-card{padding:24px 19px}
+.admin-shell{display:block}.sidebar{width:100%;display:none}.sidebar.show{display:block}
+.admin-content{padding:14px}.admin-heading h1{font-size:22px}
+.stat-grid{gap:8px}.stat-card{padding:13px;min-height:110px}
+.stat-card .number{font-size:23px}.content-grid,.bottom-grid{grid-template-columns:1fr}
+.mobile-menu{display:inline-block}.topbar{height:60px;padding:0 12px}
+.customer-main{margin:14px auto;padding:0 10px 100px}.auth-card{padding:24px 19px}
 }
 </style>
 </head>
 <body>
-
 ${user && !isAdmin ? `
 <header class="customer-topbar">
-  <button class="hamburger" onclick="openCustomerMenu()" aria-label="Open menu">☰</button>
+  <button class="hamburger" onclick="openCustomerMenu()">☰</button>
   <a class="customer-brand" href="/services">👑 ROYAL PANEL</a>
   <span class="customer-user">${esc(user.username)}</span>
 </header>
@@ -628,43 +670,36 @@ ${customerNav}
 <main class="customer-main">${body}</main>
 ` : isAdmin ? `
 <header class="topbar">
-  <a href="/admin" style="font-weight:900;color:#101b38;font-size:20px">
-    👑 Royal <span style="color:#ef3030">SMM Seller</span>
-  </a>
-  <span style="font-size:13px;color:#34415f">${esc(user.username)} · Admin</span>
+  <a href="/admin" style="font-weight:900;color:#101b38;font-size:20px">👑 Royal <span style="color:#ef3030">SMM Seller</span></a>
+  <span>${esc(user.username)} · Admin</span>
   <button class="mobile-menu" onclick="document.getElementById('sidebar').classList.toggle('show')">☰</button>
 </header>
 <div class="admin-shell">
 <aside class="sidebar" id="sidebar">
-  <div class="sidebar-logo">
-    <div class="brand">👑 Royal<br><span>SMM Seller</span></div>
-  </div>
+  <div class="sidebar-logo"><div class="brand">👑 Royal<br><span>SMM Seller</span></div></div>
   ${adminMenu}
-  <div class="card" style="background:#172d61;color:white;border:0;margin-top:22px">
-    <b>Need Help?</b><p class="muted" style="color:#cbd6f2">Contact Support</p>
-    <a href="${esc(WHATSAPP_LINK)}" target="_blank"
-      style="display:block;background:#155eef;color:white;padding:10px;border-radius:8px;text-align:center">WhatsApp Support</a>
+  <div class="card" style="background:#172d61;color:white">
+    <b>Need Help?</b>
+    <a href="${esc(WHATSAPP_LINK)}" target="_blank" style="display:block;background:#155eef;color:white;padding:10px;border-radius:8px;text-align:center">WhatsApp Support</a>
   </div>
 </aside>
 <section class="admin-content">${body}</section>
 </div>
 ` : `
 <header class="customer-topbar">
-  <a class="customer-brand" href="/login">👑 ROYAL PANEL</a>
-  <span style="font-size:12px;color:#607267">Panel Admin SMM.shop</span>
-</header>
-${body}
+<a class="customer-brand" href="/login">👑 ROYAL PANEL</a>
+<span style="font-size:12px;color:#607267">Panel Admin SMM.shop</span>
+</header>${body}
 `}
-
 ${user ? socialSupportLinks() : ""}
 <script>
 function openCustomerMenu(){
-  document.getElementById('customerDrawer')?.classList.add('open');
-  document.getElementById('drawerOverlay')?.classList.add('show');
+ document.getElementById('customerDrawer')?.classList.add('open');
+ document.getElementById('drawerOverlay')?.classList.add('show');
 }
 function closeCustomerMenu(){
-  document.getElementById('customerDrawer')?.classList.remove('open');
-  document.getElementById('drawerOverlay')?.classList.remove('show');
+ document.getElementById('customerDrawer')?.classList.remove('open');
+ document.getElementById('drawerOverlay')?.classList.remove('show');
 }
 </script>
 </body>
@@ -710,30 +745,26 @@ app.get("/login", (req, res) => {
   }
 
   res.send(page("Login", `
-    <div class="auth-page">
-      <div class="auth-card">
-        <div class="auth-logo">👑 ROYAL PANEL</div>
-        <h1 class="auth-title">Welcome Back!</h1>
-        <p class="auth-subtitle">Sign in to continue to your account</p>
-        <form method="POST" action="/login">
-          <label>Username or Email</label>
-          <input name="email" placeholder="Enter username or email" autocomplete="username" required>
-          <label>Password</label>
-          <input name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
-          <div class="auth-options">
-            <label class="remember"><input type="checkbox" name="remember" checked> Remember me</label>
-            <a class="forgot-link" href="/forgot-password">Forgot Password?</a>
-          </div>
-          <button class="auth-submit">Sign In</button>
-        </form>
-        <div class="auth-divider">OR</div>
-        <a class="auth-google" href="/auth/google">
-          <span style="font-size:19px">G</span> Continue with Google
-        </a>
-        <p class="auth-bottom">Don't have an account? <a href="/register">Get Started!</a></p>
-        <div class="auth-footer">Secure Login · Royal Panel</div>
-      </div>
-    </div>
+    <div class="auth-page"><div class="auth-card">
+      <div class="auth-logo">👑 ROYAL PANEL</div>
+      <h1 class="auth-title">Welcome Back!</h1>
+      <p class="auth-subtitle">Sign in to continue to your account</p>
+      <form method="POST" action="/login">
+        <label>Username or Email</label>
+        <input name="email" placeholder="Enter username or email" required>
+        <label>Password</label>
+        <input name="password" type="password" placeholder="Enter your password" required>
+        <div class="auth-options">
+          <label class="remember"><input type="checkbox" name="remember" checked> Remember me</label>
+          <a class="forgot-link" href="/forgot-password">Forgot Password?</a>
+        </div>
+        <button class="auth-submit">Sign In</button>
+      </form>
+      <div class="auth-divider">OR</div>
+      <a class="auth-google" href="/auth/google">G &nbsp; Continue with Google</a>
+      <p class="auth-bottom">Don't have an account? <a href="/register">Get Started!</a></p>
+      <div class="auth-footer">Secure Login · Royal Panel</div>
+    </div></div>
   `));
 });
 
@@ -754,7 +785,7 @@ app.post("/login", async (req, res, next) => {
         !await bcrypt.compare(String(req.body.password || ""), hash)) {
       return res.status(401).send(page("Login", `
         <div class="auth-page"><div class="auth-card">
-          ${message("Invalid username/email or password. Please try again.")}
+          ${message("Invalid username/email or password.")}
           <a href="/login">Back to Login</a>
         </div></div>
       `));
@@ -768,15 +799,13 @@ app.post("/login", async (req, res, next) => {
 
 app.get("/forgot-password", (req, res) => {
   res.send(page("Forgot Password", `
-    <div class="auth-page">
-      <div class="auth-card">
-        <div class="auth-logo">👑 ROYAL PANEL</div>
-        <h2 class="auth-title">Forgot Password?</h2>
-        <p class="auth-subtitle">Contact our support team to recover your account.</p>
-        <a class="auth-submit" style="display:block;text-align:center;color:white;padding:14px" href="${esc(WHATSAPP_LINK)}" target="_blank" rel="noopener">Contact WhatsApp Support</a>
-        <p class="auth-bottom"><a href="/login">Back to Sign In</a></p>
-      </div>
-    </div>
+    <div class="auth-page"><div class="auth-card">
+      <div class="auth-logo">👑 ROYAL PANEL</div>
+      <h2 class="auth-title">Forgot Password?</h2>
+      <p class="auth-subtitle">Contact our support team to recover your account.</p>
+      <a class="auth-submit" style="display:block;text-align:center;color:white;padding:14px" href="${esc(WHATSAPP_LINK)}">Contact WhatsApp Support</a>
+      <p class="auth-bottom"><a href="/login">Back to Sign In</a></p>
+    </div></div>
   `));
 });
 
@@ -784,39 +813,37 @@ app.get("/forgot-password", (req, res) => {
 
 app.get("/register", (req, res) => {
   if (req.session.user) return res.redirect("/services");
-
   const question = captchaQuestion(req);
 
   res.send(page("Register", `
-    <div class="auth-page">
-      <div class="auth-card">
-        <div class="auth-logo">👑 ROYAL PANEL</div>
-        <h1 class="auth-title">Get Started!</h1>
-        <p class="auth-subtitle">Create your account and start using our services</p>
-        <form method="POST" action="/register">
-          <label>Username</label>
-          <input name="username" placeholder="Choose a username" autocomplete="username" required maxlength="100">
-          <label>Email Address</label>
-          <input name="email" type="email" placeholder="Enter your email" autocomplete="email" required maxlength="200">
-          <label>Password</label>
-          <input name="password" type="password" placeholder="Create password (minimum 6 characters)" autocomplete="new-password" minlength="6" required>
-          <label>Confirm Password</label>
-          <input name="confirmPassword" type="password" placeholder="Enter password again" autocomplete="new-password" minlength="6" required>
-          <label>Security Check</label>
-          <div class="captcha-box">Solve this: ${esc(question)}</div>
-          <input name="captcha" type="number" placeholder="Enter answer" required>
-          <label class="terms-line">
-            <input type="checkbox" name="terms" required>
-            <span>I agree to the Terms and Conditions.</span>
-          </label>
-          <button class="auth-submit">Create Account</button>
-        </form>
-        <div class="auth-divider">OR</div>
-        <a class="auth-google" href="/auth/google"><span style="font-size:19px">G</span> Continue with Google</a>
-        <p class="auth-bottom">Already have an account? <a href="/login">Sign In</a></p>
-        <div class="auth-footer">Secure Registration · Royal Panel</div>
-      </div>
-    </div>
+    <div class="auth-page"><div class="auth-card">
+      <div class="auth-logo">👑 ROYAL PANEL</div>
+      <h1 class="auth-title">Get Started!</h1>
+      <p class="auth-subtitle">Create your account and start using our services</p>
+      <form method="POST" action="/register">
+        <label>Username</label>
+        <input name="username" required maxlength="100">
+        <label>Email Address</label>
+        <input name="email" type="email" required maxlength="200">
+        <label>Password</label>
+        <input name="password" type="password" minlength="6" required>
+        <label>Confirm Password</label>
+        <input name="confirmPassword" type="password" minlength="6" required>
+        <label>Referral Code (Optional)</label>
+        <input name="referral_code" placeholder="Enter referral code">
+        <label>Security Check</label>
+        <div class="captcha-box">Solve this: ${esc(question)}</div>
+        <input name="captcha" type="number" required placeholder="Enter answer">
+        <label class="terms-line">
+          <input type="checkbox" name="terms" required>
+          <span>I agree to the Terms and Conditions.</span>
+        </label>
+        <button class="auth-submit">Create Account</button>
+      </form>
+      <div class="auth-divider">OR</div>
+      <a class="auth-google" href="/auth/google">G &nbsp; Continue with Google</a>
+      <p class="auth-bottom">Already have an account? <a href="/login">Sign In</a></p>
+    </div></div>
   `));
 });
 
@@ -828,58 +855,61 @@ app.post("/register", async (req, res, next) => {
     const confirmPassword = String(req.body.confirmPassword || "");
     const captcha = String(req.body.captcha || "");
     const expectedCaptcha = String(req.session.captchaAnswer || "");
+    const refCode = String(req.body.referral_code || "").trim().toUpperCase();
 
     delete req.session.captchaAnswer;
 
     if (!expectedCaptcha || captcha !== expectedCaptcha) {
-      return res.status(400).send(page("Register", `
-        <div class="auth-page"><div class="auth-card">
-          ${message("Incorrect security answer. Please go back and try again.")}
-          <a href="/register">Try Registration Again</a>
-        </div></div>
-      `));
+      return res.status(400).send(page("Register", message("Incorrect security answer. Please try again.")));
     }
 
     if (!username || !email || password.length < 6 ||
         username.length > 100 || email.length > 200) {
-      return res.status(400).send(page("Register", `
-        <div class="auth-page"><div class="auth-card">
-          ${message("Please enter valid registration details.")}
-          <a href="/register">Try Again</a>
-        </div></div>
-      `));
+      return res.status(400).send("Invalid registration details");
     }
 
     if (password !== confirmPassword) {
-      return res.status(400).send(page("Register", `
-        <div class="auth-page"><div class="auth-card">
-          ${message("Password and Confirm Password do not match.")}
-          <a href="/register">Try Again</a>
-        </div></div>
-      `));
+      return res.status(400).send("Passwords do not match");
     }
 
     if (req.body.terms !== "on") {
       return res.status(400).send("Please accept Terms and Conditions.");
     }
 
+    let referrer = null;
+
+    if (refCode) {
+      const rr = await db(
+        "SELECT id FROM users WHERE UPPER(referral_code)=UPPER($1)",
+        [refCode]
+      );
+      if (!rr.rows.length) {
+        return res.status(400).send("Invalid referral code");
+      }
+      referrer = rr.rows[0].id;
+    }
+
     const hash = await bcrypt.hash(password, 12);
+    const code = referralCode();
 
     const r = await db(
-      `INSERT INTO users(username,email,password_hash,password)
-       VALUES($1,$2,$3,$3) RETURNING *`,
-      [username, email, hash]
+      `INSERT INTO users(username,email,password_hash,password,referral_code,referred_by)
+       VALUES($1,$2,$3,$3,$4,$5) RETURNING *`,
+      [username, email, hash, code, referrer]
     );
+
+    if (referrer) {
+      await db(
+        `INSERT INTO referrals(referrer_id,referred_user_id,bonus,status)
+         VALUES($1,$2,0,'Pending') ON CONFLICT(referred_user_id) DO NOTHING`,
+        [referrer, r.rows[0].id]
+      );
+    }
 
     createUserSession(req, r.rows[0], res, true);
   } catch (e) {
     if (e.code === "23505") {
-      return res.status(400).send(page("Register", `
-        <div class="auth-page"><div class="auth-card">
-          ${message("Username or email already exists.")}
-          <a href="/register">Try Again</a>
-        </div></div>
-      `));
+      return res.status(400).send(page("Register", message("Username or email already exists.")));
     }
     next(e);
   }
@@ -939,9 +969,9 @@ app.get("/auth/google/callback", async (req, res, next) => {
       const username = base + "_" + crypto.randomBytes(3).toString("hex");
 
       r = await db(
-        `INSERT INTO users(username,email,google_id)
-         VALUES($1,$2,$3) RETURNING *`,
-        [username, email, profile.sub]
+        `INSERT INTO users(username,email,google_id,referral_code)
+         VALUES($1,$2,$3,$4) RETURNING *`,
+        [username, email, profile.sub, referralCode()]
       );
       user = r.rows[0];
     } else if (!user.google_id) {
@@ -962,7 +992,7 @@ app.get("/dashboard", requireLogin, (req, res) => {
   res.redirect(req.session.user.is_admin ? "/admin" : "/services");
 });
 
-/* CUSTOMER SERVICES */
+/* CUSTOMER SERVICES / NEW ORDER */
 
 app.get("/services", requireLogin, async (req, res, next) => {
   try {
@@ -982,23 +1012,24 @@ app.get("/services", requireLogin, async (req, res, next) => {
 
     const payload = services.map(s => ({
       id: s.id, providerId: String(s.provider_id || ""),
-      name: s.name, category: "Instagram", group: s.service_group,
-      description: s.description || "", averageTime: s.average_time || "",
+      name: s.name, group: s.service_group,
+      description: s.description || "",
+      averageTime: s.average_time || "",
       rate: Number(s.rate), min: Number(s.min), max: Number(s.max)
     }));
 
     const safePayload = JSON.stringify(payload).replace(/</g, "\\u003c");
 
-    res.send(page("Services", `
+    res.send(page("New Order", `
       <div class="customer-welcome">
         <h2>Welcome, ${esc(req.session.user.username)}!</h2>
         <p>Welcome to Royal Panel. Manage your Instagram services here.</p>
       </div>
       <div class="card">
         <div style="background:#159b55;color:white;padding:17px;border-radius:12px">
-          <div style="font-size:12px;font-weight:bold;opacity:.9">WALLET BALANCE</div>
-          <h2 style="color:white;margin:8px 0 0">₹${money(wallet.rows[0]?.balance)}</h2>
-          <a href="/funds" style="display:inline-block;background:white;color:#159b55;padding:9px 14px;border-radius:9px;margin-top:12px;font-size:13px;font-weight:bold">+ Add Funds</a>
+          <div style="font-size:12px;font-weight:bold">WALLET BALANCE</div>
+          <h2 style="color:white;margin:8px 0">₹${money(wallet.rows[0]?.balance)}</h2>
+          <a href="/funds" style="display:inline-block;background:white;color:#159b55;padding:9px 14px;border-radius:9px">+ Add Funds</a>
         </div>
         <h2 style="margin-top:22px">Instagram New Order</h2>
         ${enabled === "true" ? `
@@ -1021,7 +1052,7 @@ app.get("/services", requireLogin, async (req, res, next) => {
           <label>Instagram Link</label>
           <input name="link" required maxlength="2000" placeholder="Paste Instagram post/profile link">
           <label>Quantity</label>
-          <input name="quantity" id="quantity" type="number" min="1" required placeholder="Enter quantity">
+          <input name="quantity" id="quantity" type="number" min="1" required>
           <div class="muted" id="quantityLimit"></div>
           <label>Charge</label>
           <h2 id="charge">₹0.00</h2>
@@ -1081,6 +1112,41 @@ app.get("/services", requireLogin, async (req, res, next) => {
       </div>
     `, req.session.user));
   } catch (e) { next(e); }
+});
+
+/* SERVICES LIST */
+
+app.get("/service-list", requireLogin, async (req, res, next) => {
+  try {
+    const r = await db(
+      `SELECT id,name,service_group,description,average_time,rate,min,max
+       FROM services WHERE active=TRUE AND category='Instagram'
+       ORDER BY service_group,id`
+    );
+
+    const rows = r.rows.map(s => `
+      <tr><td>${esc(s.id)}</td><td>${esc(s.service_group)}</td>
+      <td>${esc(s.name)}</td><td>₹${money(s.rate)}/1K</td>
+      <td>${esc(s.min)}–${esc(s.max)}</td>
+      <td>${esc(s.average_time || "—")}</td></tr>
+    `).join("");
+
+    res.send(page("Services", `
+      <div class="card"><h2>Instagram Services</h2>
+      <input id="search" placeholder="Search services">
+      <div class="table-wrap"><table><thead><tr>
+      <th>ID</th><th>Category</th><th>Service</th><th>Rate / 1K</th><th>Limits</th><th>Average Time</th>
+      </tr></thead><tbody id="serviceRows">${rows}</tbody></table></div>
+      <a href="/services"><button>New Order</button></a></div>
+      <script>
+      document.getElementById('search').addEventListener('input',e=>{
+        document.querySelectorAll('#serviceRows tr').forEach(r=>{
+          r.style.display=r.textContent.toLowerCase().includes(e.target.value.toLowerCase())?'':'none';
+        });
+      });
+      </script>
+    `, req.session.user));
+  } catch(e) { next(e); }
 });
 
 /* PLACE ORDER */
@@ -1215,8 +1281,7 @@ app.get("/funds", requireLogin, (req, res) => {
     <div class="card form-card">
       <h2>Add Funds</h2>
       <div style="text-align:center">
-        <img src="/payment-qr.png" alt="UPI QR" style="max-width:220px;width:100%"
-          onerror="this.style.display='none'">
+        <img src="/payment-qr.png" alt="UPI QR" style="max-width:220px;width:100%" onerror="this.style.display='none'">
         <p>Scan QR Code to Pay</p>
       </div>
       <p>UPI ID: <b>${esc(UPI_ID)}</b></p>
@@ -1308,8 +1373,7 @@ app.get("/support", requireLogin, (req, res) => {
   res.send(page("Support", `
     <div class="card form-card"><h2>Support</h2>
       <form method="POST" action="/support">
-        <textarea name="message" required maxlength="3000"
-          placeholder="Write your message"></textarea>
+        <textarea name="message" required maxlength="3000" placeholder="Write your message"></textarea>
         <button>Send Message</button>
       </form>
       <p><a href="${esc(WHATSAPP_LINK)}" target="_blank">WhatsApp Support</a></p>
@@ -1327,6 +1391,285 @@ app.post("/support", requireLogin, async (req, res, next) => {
       [req.session.user.id, t]);
     res.redirect("/services");
   } catch (e) { next(e); }
+});
+
+/* CUSTOMER API KEY */
+
+app.get("/api", requireLogin, async (req, res, next) => {
+  try {
+    const r = await db("SELECT api_key FROM users WHERE id=$1", [req.session.user.id]);
+    const key = r.rows[0]?.api_key || "";
+
+    res.send(page("My API", `
+      <div class="card form-card">
+        <h2>My API / API Key</h2>
+        <p>Use this API key to connect your reseller application.</p>
+        <label>Your API Key</label>
+        <input id="apiKey" readonly value="${esc(key || "Generate your API key")}">
+        <form method="POST" action="/api/generate">
+          <button style="width:100%">${key ? "Regenerate API Key" : "Generate API Key"}</button>
+        </form>
+        <div class="notice">Keep your API key private. Regenerating it will invalidate your old key.</div>
+        <h3>API Connection Details</h3>
+        <p>API URL: ${esc(APP_URL || "Set APP_URL in Render")}/api/v2</p>
+        <p>Method: POST</p>
+        <p>Output: JSON</p>
+        <p class="muted">API access is currently available for viewing your key. Order integration requires a separate API implementation.</p>
+      </div>
+    `, req.session.user));
+  } catch(e) { next(e); }
+});
+
+app.post("/api/generate", requireLogin, async (req, res, next) => {
+  try {
+    const key = crypto.randomBytes(32).toString("hex");
+    await db("UPDATE users SET api_key=$1 WHERE id=$2", [key, req.session.user.id]);
+    res.redirect("/api");
+  } catch(e) { next(e); }
+});
+
+/* REFER & EARN */
+
+app.get("/refer", requireLogin, async (req, res, next) => {
+  try {
+    let r = await db(
+      "SELECT referral_code FROM users WHERE id=$1",
+      [req.session.user.id]
+    );
+
+    if (!r.rows[0]?.referral_code) {
+      const code = referralCode();
+      await db("UPDATE users SET referral_code=$1 WHERE id=$2", [code, req.session.user.id]);
+      r = { rows: [{ referral_code: code }] };
+    }
+
+    const referrals = await db(
+      `SELECT r.*,u.username FROM referrals r
+       JOIN users u ON u.id=r.referred_user_id
+       WHERE r.referrer_id=$1 ORDER BY r.id DESC`,
+      [req.session.user.id]
+    );
+
+    const bonus = await setting("referral_bonus");
+    const enabled = await setting("referral_enabled");
+    const url = `${APP_URL}/register?ref=${encodeURIComponent(r.rows[0].referral_code)}`;
+
+    const rows = referrals.rows.map(x => `
+      <tr><td>${esc(x.username)}</td><td>₹${money(x.bonus)}</td><td>${esc(x.status)}</td></tr>
+    `).join("");
+
+    res.send(page("Refer & Earn", `
+      <div class="card form-card">
+        <h2>🎁 Refer & Earn</h2>
+        <div class="notice">Referral Status: ${enabled === "true" ? "Active" : "Disabled"}</div>
+        <p>Referral Bonus: <b>₹${money(bonus)}</b></p>
+        <label>Your Referral Code</label>
+        <input readonly value="${esc(r.rows[0].referral_code)}">
+        <label>Your Referral Link</label>
+        <input id="refLink" readonly value="${esc(url)}">
+        <button onclick="navigator.clipboard.writeText(document.getElementById('refLink').value)">Copy Referral Link</button>
+        <h3 style="margin-top:25px">Your Referrals</h3>
+        <div class="table-wrap"><table>
+          <tr><th>Username</th><th>Bonus</th><th>Status</th></tr>
+          ${rows || "<tr><td colspan='3'>No referrals yet</td></tr>"}
+        </table></div>
+      </div>
+    `, req.session.user));
+  } catch(e) { next(e); }
+});
+
+/* TRANSFER FUNDS */
+
+app.get("/transfer", requireLogin, async (req, res, next) => {
+  try {
+    const r = await db("SELECT balance FROM users WHERE id=$1", [req.session.user.id]);
+
+    res.send(page("Transfer Funds", `
+      <div class="card form-card">
+        <h2>💸 Transfer Funds</h2>
+        <p>Wallet Balance: <b>₹${money(r.rows[0]?.balance)}</b></p>
+        <form method="POST" action="/transfer">
+          <label>Receiver Username</label>
+          <input name="username" required maxlength="100" placeholder="Enter receiver username">
+          <label>Amount (₹)</label>
+          <input name="amount" type="number" min="1" step=".01" required>
+          <button style="width:100%">Transfer Funds</button>
+        </form>
+        <p class="muted">Transfer is instant and cannot be reversed automatically.</p>
+        <a href="/transfer-history">View Transfer History</a>
+      </div>
+    `, req.session.user));
+  } catch(e) { next(e); }
+});
+
+app.post("/transfer", requireLogin, async (req, res, next) => {
+  const c = await pool.connect();
+
+  try {
+    await c.query("BEGIN");
+
+    const username = String(req.body.username || "").trim();
+    const amount = Number(req.body.amount);
+
+    if (!username || !validAmount(amount, 1, 100000)) {
+      throw new Error("Enter a valid username and amount");
+    }
+
+    const receiverResult = await c.query(
+      "SELECT id,username FROM users WHERE LOWER(username)=LOWER($1)",
+      [username]
+    );
+
+    const receiver = receiverResult.rows[0];
+
+    if (!receiver) throw new Error("Receiver account not found");
+    if (receiver.id === req.session.user.id) throw new Error("You cannot transfer money to yourself");
+
+    const ids = [req.session.user.id, receiver.id].sort((a,b) => a-b);
+    const locked = await c.query(
+      "SELECT id,balance FROM users WHERE id=ANY($1::int[]) ORDER BY id FOR UPDATE",
+      [ids]
+    );
+
+    const sender = locked.rows.find(u => Number(u.id) === Number(req.session.user.id));
+
+    if (!sender || Number(sender.balance) < amount) {
+      throw new Error("Insufficient wallet balance");
+    }
+
+    await c.query("UPDATE users SET balance=balance-$1 WHERE id=$2",
+      [amount, req.session.user.id]);
+
+    await c.query("UPDATE users SET balance=balance+$1 WHERE id=$2",
+      [amount, receiver.id]);
+
+    await c.query(
+      `INSERT INTO transfers(sender_id,receiver_id,amount,status)
+       VALUES($1,$2,$3,'Completed')`,
+      [req.session.user.id, receiver.id, amount]
+    );
+
+    await c.query("COMMIT");
+    res.send(page("Transfer", message(`₹${money(amount)} transferred successfully to ${receiver.username}.`), req.session.user));
+  } catch(e) {
+    await c.query("ROLLBACK").catch(() => {});
+    res.status(400).send(page("Transfer", message(e.message), req.session.user));
+  } finally { c.release(); }
+});
+
+app.get("/transfer-history", requireLogin, async (req, res, next) => {
+  try {
+    const r = await db(
+      `SELECT t.*,s.username AS sender_name,r.username AS receiver_name
+       FROM transfers t
+       JOIN users s ON s.id=t.sender_id
+       JOIN users r ON r.id=t.receiver_id
+       WHERE t.sender_id=$1 OR t.receiver_id=$1
+       ORDER BY t.id DESC LIMIT 200`,
+      [req.session.user.id]
+    );
+
+    const rows = r.rows.map(t => `
+      <tr><td>${esc(t.id)}</td><td>${esc(t.sender_name)}</td>
+      <td>${esc(t.receiver_name)}</td><td>₹${money(t.amount)}</td>
+      <td>${esc(t.status)}</td><td>${new Date(t.created_at).toLocaleString("en-IN")}</td></tr>
+    `).join("");
+
+    res.send(page("Transfer History", `
+      <div class="card"><h2>Transfer History</h2>
+      <div class="table-wrap"><table>
+      <tr><th>ID</th><th>Sender</th><th>Receiver</th><th>Amount</th><th>Status</th><th>Date</th></tr>
+      ${rows || "<tr><td colspan='6'>No transfers yet</td></tr>"}
+      </table></div></div>
+    `, req.session.user));
+  } catch(e) { next(e); }
+});
+
+/* ACCOUNT */
+
+app.get("/account", requireLogin, async (req, res, next) => {
+  try {
+    const r = await db(
+      "SELECT username,email,balance,created_at FROM users WHERE id=$1",
+      [req.session.user.id]
+    );
+    const u = r.rows[0];
+
+    res.send(page("Account", `
+      <div class="card form-card">
+        <h2>👤 My Account</h2>
+        <p>Username: <b>${esc(u.username)}</b></p>
+        <p>Email: <b>${esc(u.email || "Not added")}</b></p>
+        <p>Wallet: <b>₹${money(u.balance)}</b></p>
+        <p>Joined: <b>${new Date(u.created_at).toLocaleDateString("en-IN")}</b></p>
+        <hr>
+        <h3>Change Password</h3>
+        <form method="POST" action="/account/password">
+          <label>Current Password</label>
+          <input type="password" name="current_password" required>
+          <label>New Password</label>
+          <input type="password" name="new_password" minlength="6" required>
+          <label>Confirm New Password</label>
+          <input type="password" name="confirm_password" minlength="6" required>
+          <button style="width:100%">Update Password</button>
+        </form>
+      </div>
+    `, req.session.user));
+  } catch(e) { next(e); }
+});
+
+app.post("/account/password", requireLogin, async (req, res, next) => {
+  try {
+    const r = await db(
+      "SELECT password_hash,password FROM users WHERE id=$1",
+      [req.session.user.id]
+    );
+
+    const oldHash = r.rows[0]?.password_hash || r.rows[0]?.password;
+    const current = String(req.body.current_password || "");
+    const nextPassword = String(req.body.new_password || "");
+
+    if (!oldHash || !await bcrypt.compare(current, oldHash)) {
+      throw new Error("Current password is incorrect");
+    }
+
+    if (nextPassword.length < 6 ||
+        nextPassword !== String(req.body.confirm_password || "")) {
+      throw new Error("New passwords do not match or are too short");
+    }
+
+    const hash = await bcrypt.hash(nextPassword, 12);
+    await db(
+      "UPDATE users SET password_hash=$1,password=$1 WHERE id=$2",
+      [hash, req.session.user.id]
+    );
+
+    res.send(page("Account", message("Password updated successfully."), req.session.user));
+  } catch(e) {
+    res.status(400).send(page("Account", message(e.message), req.session.user));
+  }
+});
+
+/* TERMS AND RULES */
+
+app.get("/terms", requireLogin, async (req, res, next) => {
+  try {
+    const content = await setting("terms_text");
+    res.send(page("Terms & Conditions", `
+      <div class="card"><h2>Terms & Conditions</h2>
+      <div style="white-space:pre-wrap;line-height:1.8">${esc(content)}</div></div>
+    `, req.session.user));
+  } catch(e) { next(e); }
+});
+
+app.get("/rules", requireLogin, async (req, res, next) => {
+  try {
+    const content = await setting("rules_text");
+    res.send(page("Rules", `
+      <div class="card"><h2>Royal Panel Rules</h2>
+      <div style="white-space:pre-wrap;line-height:1.8">${esc(content)}</div></div>
+    `, req.session.user));
+  } catch(e) { next(e); }
 });
 
 /* ADMIN DASHBOARD */
@@ -1360,6 +1703,7 @@ app.get("/admin", requireLogin, requireAdmin, async (req, res, next) => {
       ]);
 
     const x = stats.rows[0];
+
     const userRows = recentUsers.rows.map(u => `
       <tr><td>${esc(u.username)}</td><td>${esc(u.email || "—")}</td>
       <td>${new Date(u.created_at).toLocaleDateString("en-IN")}</td></tr>
@@ -1387,14 +1731,14 @@ app.get("/admin", requireLogin, requireAdmin, async (req, res, next) => {
       </div>
 
       <div class="stat-grid">
-        <div class="stat-card blue"><div class="symbol">♟</div>
-          <div class="number">${esc(x.users)}</div><div class="caption">Total Users</div></div>
-        <div class="stat-card purple"><div class="symbol">🛒</div>
-          <div class="number">${esc(x.orders)}</div><div class="caption">Total Orders</div></div>
-        <div class="stat-card green"><div class="symbol">▣</div>
-          <div class="number">₹${money(x.revenue)}</div><div class="caption">Total Revenue</div></div>
-        <div class="stat-card orange"><div class="symbol">◷</div>
-          <div class="number">${esc(x.pending_payments)}</div><div class="caption">Pending Payments</div></div>
+        <div class="stat-card blue"><div>♟</div>
+          <div class="number">${esc(x.users)}</div><div>Total Users</div></div>
+        <div class="stat-card purple"><div>🛒</div>
+          <div class="number">${esc(x.orders)}</div><div>Total Orders</div></div>
+        <div class="stat-card green"><div>▣</div>
+          <div class="number">₹${money(x.revenue)}</div><div>Total Revenue</div></div>
+        <div class="stat-card orange"><div>◷</div>
+          <div class="number">${esc(x.pending_payments)}</div><div>Pending Payments</div></div>
       </div>
 
       <div class="content-grid" style="margin-top:16px">
@@ -1402,7 +1746,6 @@ app.get("/admin", requireLogin, requireAdmin, async (req, res, next) => {
           <h3 class="panel-title">Payment Statistics</h3>
           <div style="font-size:35px;font-weight:900;color:#08a96e">₹${money(x.monthly_revenue)}</div>
           <p class="muted">Approved Payments This Month</p>
-          <div class="progress"><span style="width:${Number(x.pending_payments) ? 75 : 100}%"></span></div>
           <p>Pending payments: <b>${esc(x.pending_payments)}</b></p>
           <p>Pending refunds: <b>${esc(x.pending_refunds)}</b></p>
           <p>Pending orders: <b>${esc(x.pending_orders)}</b></p>
@@ -1416,17 +1759,17 @@ app.get("/admin", requireLogin, requireAdmin, async (req, res, next) => {
       </div>
 
       <div class="bottom-grid">
-        <div class="card"><h3 class="panel-title">♟ Recent Users</h3>
+        <div class="card"><h3 class="panel-title">Recent Users</h3>
           <div class="table-wrap"><table><tr><th>User</th><th>Email</th><th>Date</th></tr>
           ${userRows || "<tr><td colspan='3'>No users yet</td></tr>"}</table></div>
           <p><a href="/admin/users">View All →</a></p>
         </div>
-        <div class="card"><h3 class="panel-title">🛒 Recent Orders</h3>
+        <div class="card"><h3 class="panel-title">Recent Orders</h3>
           <div class="table-wrap"><table><tr><th>Order</th><th>Service</th><th>Qty</th><th>Status</th></tr>
           ${orderRows || "<tr><td colspan='4'>No orders yet</td></tr>"}</table></div>
           <p><a href="/admin/orders">View All →</a></p>
         </div>
-        <div class="card"><h3 class="panel-title">▣ Recent Payments</h3>
+        <div class="card"><h3 class="panel-title">Recent Payments</h3>
           <div class="table-wrap"><table><tr><th>Amount</th><th>Status</th><th>Date</th></tr>
           ${paymentRows || "<tr><td colspan='3'>No payments yet</td></tr>"}</table></div>
           <p><a href="/admin/payments">View All →</a></p>
@@ -1436,10 +1779,12 @@ app.get("/admin", requireLogin, requireAdmin, async (req, res, next) => {
       <div class="card"><h3 class="panel-title">Quick Management</h3>
         <div class="grid">
           <a href="/admin/users">👥 Manage Users</a>
-          <a href="/admin/services">🛠 Manage Services & Prices</a>
+          <a href="/admin/services">🛠 Manage Services</a>
           <a href="/admin/orders">📦 Manage Orders</a>
           <a href="/admin/payments">💳 Approve Payments</a>
           <a href="/admin/refunds">↩ Manage Refunds</a>
+          <a href="/admin/referrals">🎁 Manage Referrals</a>
+          <a href="/admin/transfers">💸 Transfer History</a>
           <a href="/admin/provider">☁ API Settings</a>
           <a href="/admin/reports">📊 Reports</a>
           <a href="/admin/settings">⚙ Website Settings</a>
@@ -1488,6 +1833,7 @@ app.post("/admin/services-toggle", requireLogin, requireAdmin, async (req, res, 
 app.get("/admin/provider", requireLogin, requireAdmin, async (req, res, next) => {
   try {
     const enabled = await setting("provider_enabled");
+
     res.send(page("Admin Provider", `
       <div class="admin-heading"><div><h1>API Provider Management</h1>
       <p>Manage your SocialAdd API connection</p></div></div>
@@ -1548,7 +1894,7 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
       const min = Number(item.min || 1);
       const max = Number(item.max || 1000000);
 
-      if (!Number.isFinite(providerRate) || providerRate < 0 ||
+      if (!Number.isFinite(providerRate) || providerRate <= 0 ||
           !Number.isInteger(min) || !Number.isInteger(max) ||
           min < 1 || max < min) {
         skipped++; continue;
@@ -1599,7 +1945,8 @@ app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) =>
     const rows = r.rows.map(s => `
       <tr>
         <td>${esc(s.id)}</td><td>${esc(s.service_group)}</td>
-        <td>${esc(s.name)}</td><td>${esc(s.min)}–${esc(s.max)}</td>
+        <td>${esc(s.provider_id)}</td><td>${esc(s.name)}</td>
+        <td>${esc(s.min)}–${esc(s.max)}</td>
         <td>₹${money(s.provider_rate)}</td><td>₹${money(s.rate)}</td>
         <td>${s.active ? '<span class="badge">Active</span>' : '<span class="badge failed">Disabled</span>'}</td>
         <td>
@@ -1619,7 +1966,7 @@ app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) =>
         <form method="POST" action="/admin/import"><button>Import / Update Services</button></form>
         <input id="adminSearch" placeholder="Search service ID, name or category">
         <div class="table-wrap"><table>
-          <thead><tr><th>ID</th><th>Category</th><th>Service</th><th>Limits</th><th>Provider Rate</th><th>Selling Rate / 1K</th><th>Status</th><th>Manage Price</th></tr></thead>
+          <thead><tr><th>ID</th><th>Category</th><th>Provider ID</th><th>Service</th><th>Limits</th><th>Provider Rate</th><th>Selling Rate / 1K</th><th>Status</th><th>Manage Price</th></tr></thead>
           <tbody id="serviceRows">${rows}</tbody>
         </table></div>
       </div>
@@ -1641,7 +1988,7 @@ app.post("/admin/service/:id", requireLogin, requireAdmin, async (req, res, next
 
     if (req.body.action === "save") {
       const rate = Number(req.body.rate);
-      if (!Number.isFinite(rate) || rate < 0) return res.status(400).send("Invalid price");
+      if (!Number.isFinite(rate) || rate <= 0) return res.status(400).send("Invalid price");
 
       await db(
         `UPDATE services SET rate=$1 WHERE id=$2 AND category='Instagram'
@@ -1925,6 +2272,140 @@ app.get("/admin/transactions", requireLogin, requireAdmin, async (req, res, next
   } catch (e) { next(e); }
 });
 
+/* ADMIN TRANSFER HISTORY */
+
+app.get("/admin/transfers", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const r = await db(`
+      SELECT t.*,s.username AS sender_name,r.username AS receiver_name
+      FROM transfers t
+      JOIN users s ON s.id=t.sender_id
+      JOIN users r ON r.id=t.receiver_id
+      ORDER BY t.id DESC LIMIT 1000
+    `);
+
+    const rows = r.rows.map(t => `
+      <tr><td>${esc(t.id)}</td><td>${esc(t.sender_name)}</td>
+      <td>${esc(t.receiver_name)}</td><td>₹${money(t.amount)}</td>
+      <td>${esc(t.status)}</td>
+      <td>${new Date(t.created_at).toLocaleString("en-IN")}</td></tr>
+    `).join("");
+
+    res.send(page("Admin Transfers", `
+      <div class="admin-heading"><div><h1>Transfer History</h1>
+      <p>All customer wallet transfers</p></div></div>
+      <div class="card"><div class="table-wrap"><table>
+      <tr><th>ID</th><th>Sender</th><th>Receiver</th><th>Amount</th><th>Status</th><th>Date</th></tr>
+      ${rows || "<tr><td colspan='6'>No transfers yet</td></tr>"}
+      </table></div></div>
+    `, req.session.user));
+  } catch(e) { next(e); }
+});
+
+/* ADMIN REFERRAL MANAGEMENT */
+
+app.get("/admin/referrals", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const [r, bonus, enabled] = await Promise.all([
+      db(`
+        SELECT f.*,a.username AS referrer_name,b.username AS referred_name
+        FROM referrals f
+        JOIN users a ON a.id=f.referrer_id
+        JOIN users b ON b.id=f.referred_user_id
+        ORDER BY f.id DESC LIMIT 1000
+      `),
+      setting("referral_bonus"),
+      setting("referral_enabled")
+    ]);
+
+    const rows = r.rows.map(f => `
+      <tr><td>${esc(f.id)}</td><td>${esc(f.referrer_name)}</td>
+      <td>${esc(f.referred_name)}</td><td>₹${money(f.bonus)}</td>
+      <td>${esc(f.status)}</td><td>
+      ${f.status === "Pending" ? `
+        <form method="POST" action="/admin/referral/${esc(f.id)}">
+          <button name="action" value="approve">Approve Bonus</button>
+          <button name="action" value="reject">Reject</button>
+        </form>` : "Processed"}
+      </td></tr>
+    `).join("");
+
+    res.send(page("Admin Referrals", `
+      <div class="admin-heading"><div><h1>Referral Management</h1>
+      <p>Manage referral rewards and bonus approvals</p></div></div>
+      <div class="card">
+        <p>Referral Program: <b>${enabled === "true" ? "Enabled" : "Disabled"}</b></p>
+        <p>Current Bonus: <b>₹${money(bonus)}</b></p>
+        <form method="POST" action="/admin/referral-settings">
+          <label>Referral Bonus (₹)</label>
+          <input name="bonus" type="number" min="0" max="10000" step=".01" value="${esc(bonus)}" required>
+          <button name="enabled" value="true">Save & Enable</button>
+          <button name="enabled" value="false">Save & Disable</button>
+        </form>
+      </div>
+      <div class="card"><div class="table-wrap"><table>
+        <tr><th>ID</th><th>Referrer</th><th>New User</th><th>Bonus</th><th>Status</th><th>Action</th></tr>
+        ${rows || "<tr><td colspan='6'>No referrals</td></tr>"}
+      </table></div></div>
+    `, req.session.user));
+  } catch(e) { next(e); }
+});
+
+app.post("/admin/referral-settings", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const bonus = Number(req.body.bonus);
+    if (!validAmount(bonus, 0, 10000)) throw new Error("Invalid referral bonus");
+
+    await setSetting("referral_bonus", bonus);
+    await setSetting("referral_enabled", req.body.enabled === "true");
+    res.redirect("/admin/referrals");
+  } catch(e) {
+    res.status(400).send(page("Admin Referrals", message(e.message), req.session.user));
+  }
+});
+
+app.post("/admin/referral/:id", requireLogin, requireAdmin, async (req, res, next) => {
+  const c = await pool.connect();
+
+  try {
+    await c.query("BEGIN");
+
+    const r = await c.query(
+      "SELECT * FROM referrals WHERE id=$1 FOR UPDATE",
+      [req.params.id]
+    );
+
+    const f = r.rows[0];
+    if (!f || f.status !== "Pending") throw new Error("Referral already processed");
+
+    if (req.body.action === "approve") {
+      const bonus = Number(await setting("referral_bonus"));
+
+      if (!Number.isFinite(bonus) || bonus < 0) {
+        throw new Error("Invalid referral bonus setting");
+      }
+
+      await c.query("UPDATE users SET balance=balance+$1 WHERE id=$2",
+        [bonus, f.referrer_id]);
+
+      await c.query(
+        "UPDATE referrals SET bonus=$1,status='Approved' WHERE id=$2",
+        [bonus, f.id]
+      );
+    } else if (req.body.action === "reject") {
+      await c.query("UPDATE referrals SET status='Rejected' WHERE id=$1", [f.id]);
+    } else {
+      throw new Error("Invalid action");
+    }
+
+    await c.query("COMMIT");
+    res.redirect("/admin/referrals");
+  } catch(e) {
+    await c.query("ROLLBACK").catch(() => {});
+    res.status(400).send(page("Admin Referrals", message(e.message), req.session.user));
+  } finally { c.release(); }
+});
+
 /* REPORTS */
 
 app.get("/admin/reports", requireLogin, requireAdmin, async (req, res, next) => {
@@ -1936,7 +2417,9 @@ app.get("/admin/reports", requireLogin, requireAdmin, async (req, res, next) => 
         (SELECT COALESCE(SUM(charge),0) FROM orders) AS order_sales,
         (SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='Approved') AS payments,
         (SELECT COUNT(*) FROM payments WHERE status='Approved') AS successful_payments,
-        (SELECT COUNT(*) FROM payments WHERE status='Rejected') AS rejected_payments
+        (SELECT COUNT(*) FROM payments WHERE status='Rejected') AS rejected_payments,
+        (SELECT COUNT(*) FROM transfers) AS transfers,
+        (SELECT COUNT(*) FROM referrals) AS referrals
     `);
     const x = r.rows[0];
 
@@ -1950,10 +2433,12 @@ app.get("/admin/reports", requireLogin, requireAdmin, async (req, res, next) => 
         <div class="stat-card orange"><div class="number">₹${money(x.order_sales)}</div><div>Order Charges</div></div>
       </div>
       <div class="card">
-        <h3>Payment Report</h3>
+        <h3>Website Report</h3>
         <p>Successful payments: <b>${esc(x.successful_payments)}</b></p>
         <p>Rejected payments: <b>${esc(x.rejected_payments)}</b></p>
-        <p>Total payment amount approved: <b>₹${money(x.payments)}</b></p>
+        <p>Total transfers: <b>${esc(x.transfers)}</b></p>
+        <p>Total referrals: <b>${esc(x.referrals)}</b></p>
+        <p>Total approved payment amount: <b>₹${money(x.payments)}</b></p>
       </div>
     `, req.session.user));
   } catch (e) { next(e); }
@@ -1963,12 +2448,16 @@ app.get("/admin/reports", requireLogin, requireAdmin, async (req, res, next) => 
 
 app.get("/admin/settings", requireLogin, requireAdmin, async (req, res, next) => {
   try {
-    const servicesEnabled = await setting("services_enabled");
-    const providerEnabled = await setting("provider_enabled");
+    const [servicesEnabled, providerEnabled, terms, rules] = await Promise.all([
+      setting("services_enabled"),
+      setting("provider_enabled"),
+      setting("terms_text"),
+      setting("rules_text")
+    ]);
 
     res.send(page("Admin Settings", `
       <div class="admin-heading"><div><h1>Website Settings</h1>
-      <p>Control website availability and service access</p></div></div>
+      <p>Manage website availability and customer rules</p></div></div>
       <div class="card">
         <h3>Website Service Settings</h3>
         <p>Customer services: <b>${servicesEnabled === "true" ? "Enabled" : "Disabled"}</b></p>
@@ -1981,14 +2470,41 @@ app.get("/admin/settings", requireLogin, requireAdmin, async (req, res, next) =>
         <a href="/admin/provider">Manage API Provider →</a>
       </div>
       <div class="card">
+        <h3>Terms & Conditions</h3>
+        <form method="POST" action="/admin/settings/content">
+          <label>Terms Text</label>
+          <textarea name="terms" rows="7" required>${esc(terms)}</textarea>
+          <label>Rules Text</label>
+          <textarea name="rules" rows="7" required>${esc(rules)}</textarea>
+          <button style="width:100%">Save Terms & Rules</button>
+        </form>
+      </div>
+      <div class="card">
         <h3>Website Information</h3>
-        <p>Brand: Royal SMM Seller</p>
+        <p>Brand: Royal Panel</p>
         <p>Currency: Indian Rupees (₹)</p>
         <p>Support: WhatsApp and Telegram</p>
         <p class="muted">Google OAuth, payment QR and API credentials are controlled through Render Environment Variables and the public folder.</p>
       </div>
     `, req.session.user));
   } catch (e) { next(e); }
+});
+
+app.post("/admin/settings/content", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const terms = String(req.body.terms || "").trim();
+    const rules = String(req.body.rules || "").trim();
+
+    if (!terms || !rules || terms.length > 15000 || rules.length > 15000) {
+      throw new Error("Terms and Rules are required and must be under 15000 characters");
+    }
+
+    await setSetting("terms_text", terms);
+    await setSetting("rules_text", rules);
+    res.redirect("/admin/settings");
+  } catch(e) {
+    res.status(400).send(page("Admin Settings", message(e.message), req.session.user));
+  }
 });
 
 /* SUPPORT MESSAGES */
@@ -2046,7 +2562,7 @@ app.get("/health", async (req, res) => {
     await db("SELECT 1");
     res.status(200).json({
       status: "ok",
-      app: "ROYAL SMM SELLER",
+      app: "ROYAL PANEL",
       database: "connected",
       timestamp: new Date().toISOString()
     });
@@ -2054,7 +2570,7 @@ app.get("/health", async (req, res) => {
     console.error("Health error:", e.message);
     res.status(503).json({
       status: "error",
-      app: "ROYAL SMM SELLER",
+      app: "ROYAL PANEL",
       database: "disconnected",
       timestamp: new Date().toISOString()
     });
@@ -2077,12 +2593,12 @@ let shuttingDown = false;
 
 async function startServer() {
   try {
-    console.log("Starting Royal SMM Seller...");
+    console.log("Starting Royal Panel...");
     await setupDatabase();
     console.log("Database setup completed");
 
     server = app.listen(PORT, "0.0.0.0", () => {
-      console.log("ROYAL SMM SELLER running on port " + PORT);
+      console.log("ROYAL PANEL running on port " + PORT);
       console.log("Health check: /health");
     });
 
