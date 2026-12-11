@@ -1900,7 +1900,7 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
         skipped++; continue;
       }
 
-      const sellingRate = providerRate * 2;
+      const sellingRate = providerRate * 1.70;
       const average = String(item.average_time || item.avg_time ||
         item.averageTime || item.time || "").slice(0, 200);
       const description = String(item.description || "").slice(0, 5000);
