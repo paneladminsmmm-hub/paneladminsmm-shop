@@ -648,10 +648,30 @@ th{color:#62708d;background:#f8f9fd;white-space:nowrap}
 .auth-divider{display:flex;align-items:center;gap:12px;color:#9aa69d;font-size:12px;margin:17px 0}
 .auth-divider:before,.auth-divider:after{content:"";height:1px;background:#e6eee8;flex:1}
 .auth-footer{text-align:center;font-size:11px;color:#9aa69d;margin-top:22px}
-.customer-welcome{background:linear-gradient(120deg,#159b55,#21b86b);color:white;border-radius:16px;padding:20px;margin-bottom:15px}
-.customer-welcome h2{color:#fff!important;margin:0 0 7px}
-.customer-welcome p{margin:0;font-size:13px;opacity:.9}
-@media(max-width:1000px){.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bottom-grid{grid-template-columns:1fr 1fr}}
+body:has(.dashboard-wrap){background:#20b3c7}
+.customer-main:has(.dashboard-wrap){max-width:none;width:100%;margin:0 auto;padding:16px 18px 100px}
+.dashboard-wrap{max-width:960px;margin:0 auto}
+.customer-welcome{background:#fff;color:#111;border-radius:35px;padding:45px 20px;margin-bottom:55px;text-align:center}
+.customer-welcome h2{display:none}
+.bonus-line{font-size:clamp(22px,4vw,34px);font-weight:900;line-height:1.4;color:#080808;margin:0 0 28px}
+.bonus-line strong{color:#32b879}
+.bonus-line span{display:block;color:#c94d43}
+.dashboard-buttons{display:flex;justify-content:center;gap:18px;flex-wrap:wrap}
+.dashboard-buttons a{background:linear-gradient(120deg,#55b7e8,#409ed0);color:white;padding:18px 35px;border-radius:50px;font-size:22px;font-family:cursive;box-shadow:0 10px 20px #55c98a55}
+.dashboard-stats{display:grid;gap:40px}
+.dashboard-stat{background:#fff;border-radius:35px;min-height:250px;padding:35px 12%;display:flex;align-items:center;gap:10%;box-shadow:0 8px 22px #087b8c20}
+.dashboard-icon{font-size:76px;min-width:100px;text-align:center;color:#123c43}
+.customer-main .dashboard-stat-info h2{font-size:42px;color:#073b43!important;margin:0 0 35px}
+.dashboard-stat-info p{font-size:28px;color:#52616d;margin:0}
+@media(max-width:600px){
+.customer-welcome{padding:38px 15px}
+.dashboard-buttons{gap:12px}
+.dashboard-buttons a{padding:15px 23px;font-size:19px}
+.dashboard-stat{min-height:190px;padding:25px 7%;gap:5%}
+.dashboard-icon{font-size:55px;min-width:65px}
+.customer-main .dashboard-stat-info h2{font-size:29px;margin-bottom:25px}
+.dashboard-stat-info p{font-size:21px}
+}
 @media(max-width:700px){
 .admin-shell{display:block}.sidebar{width:100%;display:none}.sidebar.show{display:block}
 .admin-content{padding:14px}.admin-heading h1{font-size:22px}
