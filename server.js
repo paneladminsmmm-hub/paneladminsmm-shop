@@ -875,12 +875,13 @@ app.get("/forgot-password", (req, res) => {
 app.get("/register", (req, res) => {
   if (req.session.user) return res.redirect("/services");
   const question = captchaQuestion(req);
-<div class="auth-logo">
-<img src="/dma-logo.png" alt="Digital Marketing Agency India">
-</div>
+
   res.send(page("Register", `
     <div class="auth-page"><div class="auth-card">
-      
+      <div class="auth-logo">
+        <img src="/dma-logo.png" alt="DMA Digital Marketing Agency India">
+      </div>
+
       <h1 class="auth-title">Get Started!</h1>
       <p class="auth-subtitle">Create your account and start using our services</p>
       <form method="POST" action="/register">
