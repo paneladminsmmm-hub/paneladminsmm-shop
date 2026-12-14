@@ -1112,32 +1112,6 @@ res.send(page("New Order", `
 
   <div class="card">
 
-  <div class="customer-welcome">
-    <h2>Welcome, ${esc(req.session.user.username)}!</h2>
-    <p>We Have Enable 2% Bonus On Payments</p>
-    <div class="dashboard-buttons">
-      <a href="/funds">+ Add Balance</a>
-      <a href="${esc(TELEGRAM_LINK)}" target="_blank" rel="noopener">Join Group</a>
-    </div>
-  </div>
-
-  <div class="dashboard-stats">
-    <div class="dashboard-stat">
-      <h2>₹${money(stats.total_spent)}</h2>
-      <p>Total Spent</p>
-    </div>
-    <div class="dashboard-stat">
-      <h2>${Number(stats.panel_orders)}</h2>
-      <p>Panel Orders</p>
-    </div>
-    <div class="dashboard-stat">
-      <h2>₹${money(stats.balance)}</h2>
-      <p>Total Balance</p>
-    </div>
-  </div>
-
-  <div class="card">
-
         <h2 style="margin-top:22px">Instagram New Order</h2>
         ${enabled === "true" ? `
         <form method="POST" action="/order" id="orderForm">
