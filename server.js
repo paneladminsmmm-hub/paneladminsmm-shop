@@ -1007,8 +1007,28 @@ app.get("/dashboard", requireLogin, (req, res) => {
 app.get("/services", requireLogin, async (req, res, next) => {
   try {
     const enabled = await setting("services_enabled");
-    const wallet = await db("SELECT balance FROM users WHERE id=$1", [req.session.user.id]);
+    const wallet = await db(`
+  SELECT
+    balance,
+    COALESCE((
+      SELECT SUM(charge)
+      FROM orders
+      WHERE user_id = users.id
+    ), 0) AS total_spent,
+    (
+      SELECT COUNT(*)
+      FROM orders
+      WHERE user_id = users.id
+    ) AS panel_orders
+  FROM users
+  WHERE id=$1
+`, [req.session.user.id]);
 
+const stats = wallet.rows[0] || {
+  balance: 0,
+  total_spent: 0,
+  panel_orders: 0
+};
     const result = await db(
       `SELECT * FROM services WHERE active=TRUE AND category='Instagram'
        AND service_group=ANY($1::text[]) ORDER BY service_group,id`,
@@ -1029,18 +1049,35 @@ app.get("/services", requireLogin, async (req, res, next) => {
     }));
 
     const safePayload = JSON.stringify(payload).replace(/</g, "\\u003c");
+    <div class="customer-welcome">
+  <h2>Welcome, ${esc(req.session.user.username)}!</h2>
+  <p>We Have Enable 2% Bonus On Payments</p>
+  <div class="dashboard-buttons">
+    <a href="/funds">+ Add Balance</a>
+    <a href="${esc(TELEGRAM_LINK)}" target="_blank" rel="noopener">Join Group</a>
+  </div>
+</div>
 
+<div class="dashboard-stats">
+  <div class="dashboard-stat">
+    <h2>₹${money(stats.total_spent)}</h2>
+    <p>Total Spent</p>
+  </div>
+
+  <div class="dashboard-stat">
+    <h2>${Number(stats.panel_orders)}</h2>
+    <p>Panel Orders</p>
+  </div>
+
+  <div class="dashboard-stat">
+    <h2>₹${money(stats.balance)}</h2>
+    <p>Total Balance</p>
+  </div>
+</div>
+
+<div class="card">
     res.send(page("New Order", `
-      <div class="customer-welcome">
-        <h2>Welcome, ${esc(req.session.user.username)}!</h2>
-        <p>Welcome to Royal Panel. Manage your Instagram services here.</p>
-      </div>
-      <div class="card">
-        <div style="background:#159b55;color:white;padding:17px;border-radius:12px">
-          <div style="font-size:12px;font-weight:bold">WALLET BALANCE</div>
-          <h2 style="color:white;margin:8px 0">₹${money(wallet.rows[0]?.balance)}</h2>
-          <a href="/funds" style="display:inline-block;background:white;color:#159b55;padding:9px 14px;border-radius:9px">+ Add Funds</a>
-        </div>
+
         <h2 style="margin-top:22px">Instagram New Order</h2>
         ${enabled === "true" ? `
         <form method="POST" action="/order" id="orderForm">
