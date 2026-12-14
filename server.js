@@ -531,7 +531,9 @@ function page(title, body, user = null) {
   const customerNav = user ? `
     <div class="customer-drawer" id="customerDrawer">
       <div class="drawer-head">
-        <div class="drawer-logo">👑 ROYAL PANEL</div>
+        <div class="drawer-logo">
+  <img src="/dma-logo.png" alt="DMA Digital Marketing Agency India">
+</div>
         <div class="drawer-user">${esc(user.username)}</div>
       </div>
       <a href="/services">🏠 New Order</a>
@@ -612,6 +614,27 @@ th{color:#62708d;background:#f8f9fd;white-space:nowrap}
 .mobile-menu{display:none}
 .customer-topbar{height:66px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 17px;border-bottom:1px solid #e8eee9;position:sticky;top:0;z-index:50}
 .customer-brand{font-weight:900;color:#159b55;font-size:19px;letter-spacing:.3px}
+.dma-logo {
+  width: 175px;
+  height: 55px;
+  object-fit: contain;
+  display: block;
+}
+
+.auth-logo img {
+  width: 220px;
+  max-width: 100%;
+  height: 120px;
+  object-fit: contain;
+}
+
+.drawer-logo img {
+  width: 190px;
+  max-width: 100%;
+  height: 100px;
+  object-fit: contain;
+}
+
 .hamburger{width:43px;height:43px;border-radius:12px;background:#eaf8ef;color:#159b55;font-size:24px;display:flex;align-items:center;justify-content:center;padding:0}
 .customer-user{font-size:12px;color:#53645a;font-weight:bold}
 .customer-drawer{position:fixed;top:0;left:-290px;width:280px;height:100vh;background:#fff;z-index:100;padding:0 15px 25px;box-shadow:8px 0 30px #0002;transition:left .25s;overflow:auto}
@@ -686,7 +709,9 @@ body:has(.dashboard-wrap){background:#20b3c7}
 ${user && !isAdmin ? `
 <header class="customer-topbar">
   <button class="hamburger" onclick="openCustomerMenu()">☰</button>
-  <a class="customer-brand" href="/services">👑 ROYAL PANEL</a>
+  <a class="customer-brand" href="/services">
+  <img class="dma-logo" src="/dma-logo.png" alt="DMA Digital Marketing Agency India">
+</a>
   <span class="customer-user">${esc(user.username)}</span>
 </header>
 ${customerNav}
@@ -777,7 +802,9 @@ app.get("/login", (req, res) => {
 
   res.send(page("Login", `
     <div class="auth-page"><div class="auth-card">
-      <div class="auth-logo">👑 ROYAL PANEL</div>
+      <div class="auth-logo">
+  <img src="/dma-logo.png" alt="DMA Digital Marketing Agency India">
+</div>
       <h1 class="auth-title">Welcome Back!</h1>
       <p class="auth-subtitle">Sign in to continue to your account</p>
       <form method="POST" action="/login">
