@@ -60,8 +60,7 @@ const SESSION_SECRET = process.env.SESSION_SECRET || "";
 
 const WHATSAPP_NUMBER = "918140989426";
 const WHATSAPP_LINK =
-  `https://wa.me/${WHATSAPP_NUMBER}?text=Hello%20Royal%20Panel%20Support`;
-
+  `https://wa.me/${WHATSAPP_NUMBER}?text=Hello%20Digital%20Marketing%20Agency%20India%20Support`;
 const TELEGRAM_USERNAME = "Digital_marketing_aagency_India";
 const TELEGRAM_LINK = `https://t.me/${TELEGRAM_USERNAME}`;
 
@@ -559,7 +558,7 @@ function page(title, body, user = null) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="${user && !isAdmin ? "#159b55" : "#101b38"}">
-<title>${esc(title)} | Royal Panel</title>
+<title>${esc(title)} | Digital Marketing Agency India</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f2f4ff;color:#101b38;font-family:Arial,sans-serif}
@@ -743,8 +742,10 @@ ${customerNav}
 </div>
 ` : `
 <header class="customer-topbar">
-<a class="customer-brand" href="/login">👑 ROYAL PANEL</a>
-<span style="font-size:12px;color:#607267">Panel Admin SMM.shop</span>
+<a class="customer-brand" href="/login">
+<img class="dma-logo" src="/dma-logo.png" alt="Digital Marketing Agency India">
+</a>
+<span style="font-size:12px;color:#607267">Digital Marketing Agency India</span>
 </header>${body}
 `}
 ${user ? socialSupportLinks() : ""}
@@ -821,7 +822,7 @@ app.get("/login", (req, res) => {
       <div class="auth-divider">OR</div>
       <a class="auth-google" href="/auth/google">G &nbsp; Continue with Google</a>
       <p class="auth-bottom">Don't have an account? <a href="/register">Get Started!</a></p>
-      <div class="auth-footer">Secure Login · Royal Panel</div>
+      <div class="auth-footer">Secure Login · Digital Marketing Agency India</div>
     </div></div>
   `));
 });
@@ -874,10 +875,12 @@ app.get("/forgot-password", (req, res) => {
 app.get("/register", (req, res) => {
   if (req.session.user) return res.redirect("/services");
   const question = captchaQuestion(req);
-
+  <div class="auth-logo">
+<img src="/dma-logo.png" alt="Digital Marketing Agency India">
+</div>
   res.send(page("Register", `
     <div class="auth-page"><div class="auth-card">
-      <div class="auth-logo">👑 ROYAL PANEL</div>
+      
       <h1 class="auth-title">Get Started!</h1>
       <p class="auth-subtitle">Create your account and start using our services</p>
       <form method="POST" action="/register">
@@ -1814,7 +1817,7 @@ app.get("/rules", requireLogin, async (req, res, next) => {
   try {
     const content = await setting("rules_text");
     res.send(page("Rules", `
-      <div class="card"><h2>Royal Panel Rules</h2>
+      <div class="card"><h2>Digital Marketing Agency India Rules</h2>
       <div style="white-space:pre-wrap;line-height:1.8">${esc(content)}</div></div>
     `, req.session.user));
   } catch(e) { next(e); }
@@ -2958,7 +2961,7 @@ app.get("/admin/settings", requireLogin, requireAdmin, async (req, res, next) =>
       </div>
       <div class="card">
         <h3>Website Information</h3>
-        <p>Brand: Royal Panel</p>
+        <p>Brand: Digital Marketing Agency India</p>
         <p>Currency: Indian Rupees (₹)</p>
         <p>Support: WhatsApp and Telegram</p>
         <p class="muted">Google OAuth, payment QR and API credentials are controlled through Render Environment Variables and the public folder.</p>
@@ -3061,7 +3064,7 @@ app.get("/health", async (req, res) => {
 
     res.status(200).json({
       status: "ok",
-      app: "ROYAL PANEL",
+      app: "Digital Marketing Agency India",
       database: "connected",
       timestamp: new Date().toISOString()
     });
@@ -3070,7 +3073,7 @@ app.get("/health", async (req, res) => {
 
     res.status(503).json({
       status: "error",
-      app: "ROYAL PANEL",
+      app: "Digital Marketing Agency India",
       database: "disconnected",
       timestamp: new Date().toISOString()
     });
@@ -3095,12 +3098,12 @@ let shuttingDown = false;
 
 async function startServer() {
   try {
-    console.log("Starting Royal Panel...");
+    console.log("Starting Digital Marketing Agency India...");
     await setupDatabase();
     console.log("Database setup completed");
 
     server = app.listen(PORT, "0.0.0.0", () => {
-      console.log("ROYAL PANEL running on port " + PORT);
+      console.log("Digital Marketing Agency India running on port " + PORT);
       console.log("Health check: /health");
     });
 
