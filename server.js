@@ -673,13 +673,21 @@ ${customerNav}
 <main class="customer-main">${body}</main>
 ` : isAdmin ? `
 <header class="topbar">
-  <a href="/admin" style="font-weight:900;color:#101b38;font-size:20px">👑 Royal <span style="color:#ef3030">SMM Seller</span></a>
+  <a href="/admin" style="display:flex;align-items:center;">
+  <img src="/dma-logo.png"
+       alt="DMA Digital Marketing Agency India"
+       style="width:58px;height:58px;object-fit:contain;">
+</a>
   <span>${esc(user.username)} · Admin</span>
   <button class="mobile-menu" onclick="document.getElementById('sidebar').classList.toggle('show')">☰</button>
 </header>
 <div class="admin-shell">
 <aside class="sidebar" id="sidebar">
-  <div class="sidebar-logo"><div class="brand">👑 Royal<br><span>SMM Seller</span></div></div>
+<div class="sidebar-logo" style="text-align:center;">
+  <img src="/dma-logo.png"
+       alt="DMA Digital Marketing Agency India"
+       style="width:100%;max-width:190px;height:160px;object-fit:contain;">
+</div>
   ${adminMenu}
   <div class="card" style="background:#172d61;color:white">
     <b>Need Help?</b>
