@@ -860,8 +860,8 @@ app.get("/forgot-password", (req, res) => {
   res.send(page("Forgot Password", `
     <div class="auth-page"><div class="auth-card">
       <div class="auth-logo">
-  <img src="/dma-logo.png" alt="DMA Digital Marketing Agency India">
-</div>
+        <img src="/dma-logo.png" alt="DMA Digital Marketing Agency India">
+      </div>
       <h2 class="auth-title">Forgot Password?</h2>
       <p class="auth-subtitle">Contact our support team to recover your account.</p>
       <a class="auth-submit" style="display:block;text-align:center;color:white;padding:14px" href="${esc(WHATSAPP_LINK)}">Contact WhatsApp Support</a>
