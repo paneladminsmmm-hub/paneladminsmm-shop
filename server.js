@@ -1071,6 +1071,47 @@ const stats = wallet.rows[0] || {
       const safePayload = JSON.stringify(payload).replace(/</g, "\\u003c");
 
 res.send(page("New Order", `
+  <div class="dashboard-wrap">
+    <div class="customer-welcome">
+      <p class="bonus-line">
+        We Have Enable <strong>2% Bonus</strong> On
+        <span>Payments</span>
+      </p>
+      <div class="dashboard-buttons">
+        <a href="/funds">Add Balance</a>
+        <a href="${esc(TELEGRAM_LINK)}" target="_blank" rel="noopener">Join Group</a>
+      </div>
+    </div>
+
+    <div class="dashboard-stats">
+      <div class="dashboard-stat">
+        <div class="dashboard-icon">⚖</div>
+        <div class="dashboard-stat-info">
+          <h2>₹${money(stats.total_spent)}</h2>
+          <p>Total Spent</p>
+        </div>
+      </div>
+
+      <div class="dashboard-stat">
+        <div class="dashboard-icon">🛒</div>
+        <div class="dashboard-stat-info">
+          <h2>${Number(stats.panel_orders)}</h2>
+          <p>Panel Orders</p>
+        </div>
+      </div>
+
+      <div class="dashboard-stat">
+        <div class="dashboard-icon">₹</div>
+        <div class="dashboard-stat-info">
+          <h2>₹${money(stats.balance)}</h2>
+          <p>Total Balance</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+
   <div class="customer-welcome">
     <h2>Welcome, ${esc(req.session.user.username)}!</h2>
     <p>We Have Enable 2% Bonus On Payments</p>
