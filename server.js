@@ -1356,25 +1356,67 @@ app.get("/orders", requireLogin, async (req, res, next) => {
 
 /* ADD FUNDS */
 
-app.get("/funds", requireLogin, (req, res) => {
-  res.send(page("Add Funds", `
-    <div class="card form-card">
-      <h2>Add Funds</h2>
-      <div style="text-align:center">
-        <img src="/payment-qr.png" alt="UPI QR" style="max-width:220px;width:100%" onerror="this.style.display='none'">
-        <p>Scan QR Code to Pay</p>
+
+app.get("/funds", requireLogin, async (req, res, next) => {
+  try {
+    const r = await db(
+      `SELECT id, amount, utr, status, created_at
+       FROM payments
+       WHERE user_id=$1
+       ORDER BY created_at DESC
+       LIMIT 100`,
+      [req.session.user.id]
+    );
+
+    const historyRows = r.rows.map(p => `
+      <tr>
+        <td>#${esc(p.id)}</td>
+        <td>₹${money(p.amount)}</td>
+        <td>${esc(p.utr)}</td>
+        <td>${esc(p.status)}</td>
+        <td>${p.created_at ? new Date(p.created_at).toLocaleString("en-IN") : "—"}</td>
+      </tr>
+    `).join("");
+
+    res.send(page("Add Funds", `
+      <div class="card form-card">
+        <h2>Add Funds</h2>
+        <div style="text-align:center">
+          <img src="/payment-qr.png" alt="UPI QR"
+            style="max-width:220px;width:100%"
+            onerror="this.style.display='none'">
+          <p>Scan QR Code to Pay</p>
+        </div>
+        <p>UPI ID: <b>${esc(UPI_ID)}</b></p>
+        <form method="POST" action="/funds">
+          <label>Amount (₹10–₹2000)</label>
+          <input name="amount" type="number" min="10" max="2000" step=".01" required>
+          <label>UTR / Transaction ID</label>
+          <input name="utr" required maxlength="150">
+          <button style="width:100%">Submit Payment</button>
+        </form>
+        <p class="muted">Wallet में पैसे Admin Approval के बाद जुड़ेंगे।</p>
       </div>
-      <p>UPI ID: <b>${esc(UPI_ID)}</b></p>
-      <form method="POST" action="/funds">
-        <label>Amount (₹10–₹2000)</label>
-        <input name="amount" type="number" min="10" max="2000" step=".01" required>
-        <label>UTR / Transaction ID</label>
-        <input name="utr" required maxlength="150">
-        <button style="width:100%">Submit Payment</button>
-      </form>
-      <p class="muted">Wallet में पैसे Admin Approval के बाद जुड़ेंगे।</p>
-    </div>
-  `, req.session.user));
+
+      <div class="card">
+        <h2>My Add Funds History</h2>
+        <div class="table-wrap">
+          <table>
+            <tr>
+              <th>ID</th>
+              <th>Amount</th>
+              <th>UTR</th>
+              <th>Status</th>
+              <th>Date & Time</th>
+            </tr>
+            ${historyRows || "<tr><td colspan='5'>No payment history yet</td></tr>"}
+          </table>
+        </div>
+      </div>
+    `, req.session.user));
+  } catch (e) {
+    next(e);
+  }
 });
 
 app.post("/funds", requireLogin, async (req, res, next) => {
@@ -2234,11 +2276,13 @@ app.post("/admin/service/:id", requireLogin, requireAdmin, async (req, res, next
 
 /* ADMIN PAYMENTS */
 
+
 app.get("/admin/payments", requireLogin, requireAdmin, async (req, res, next) => {
   try {
     const r = await db(`
       SELECT p.*,u.username,u.email FROM payments p
-      JOIN users u ON u.id=p.user_id ORDER BY p.id DESC LIMIT 500
+      JOIN users u ON u.id=p.user_id
+      ORDER BY p.id DESC LIMIT 500
     `);
 
     const rows = r.rows.map(p => `
@@ -2249,6 +2293,7 @@ app.get("/admin/payments", requireLogin, requireAdmin, async (req, res, next) =>
         <td>₹${money(p.amount)}</td>
         <td>${esc(p.utr)}</td>
         <td>${esc(p.status)}</td>
+        <td>${p.created_at ? new Date(p.created_at).toLocaleString("en-IN") : "—"}</td>
         <td>
           ${p.status === "Pending" ? `
             <form method="POST" action="/admin/payment/${esc(p.id)}">
@@ -2267,8 +2312,17 @@ app.get("/admin/payments", requireLogin, requireAdmin, async (req, res, next) =>
       <div class="card">
         <div class="table-wrap">
           <table>
-            <tr><th>ID</th><th>User</th><th>Email</th><th>Amount</th><th>UTR</th><th>Status</th><th>Action</th></tr>
-            ${rows || "<tr><td colspan='7'>No payments</td></tr>"}
+            <tr>
+              <th>ID</th>
+              <th>User</th>
+              <th>Email</th>
+              <th>Amount</th>
+              <th>UTR</th>
+              <th>Status</th>
+              <th>Date & Time</th>
+              <th>Action</th>
+            </tr>
+            ${rows || "<tr><td colspan='8'>No payments</td></tr>"}
           </table>
         </div>
       </div>
