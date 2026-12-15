@@ -557,6 +557,7 @@ function page(title, body, user = null) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google-site-verification" content="6gIhYNuSl7qWj9i0Q03Ok4qw4OUPOb3hjLMJkFVRCD0" />
 <meta name="theme-color" content="${user && !isAdmin ? "#159b55" : "#101b38"}">
 <title>${esc(title)} | Digital Marketing Agency India</title>
 <style>
