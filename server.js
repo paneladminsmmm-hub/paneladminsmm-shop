@@ -614,27 +614,42 @@ th{color:#62708d;background:#f8f9fd;white-space:nowrap}
 .progress span{display:block;height:100%;background:#0ab879}
 .mobile-menu{display:none}
 .customer-topbar{height:66px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 17px;border-bottom:1px solid #e8eee9;position:sticky;top:0;z-index:50}
-.customer-brand{font-weight:900;color:#159b55;font-size:19px;letter-spacing:.3px}
-.dma-logo {
-  width: 175px;
-  height: 55px;
-  object-fit: contain;
-  display: block;
+.site-wordmark {
+font-weight: 900;
+font-size: clamp(16px, 2.4vw, 25px);
+letter-spacing: .2px;
+background: linear-gradient(
+90deg, #0b9f6a, #1677ff, #8b36d9
+);
+-webkit-background-clip: text;
+background-clip: text;
+color: transparent;
+white-space: nowrap;
+text-decoration: none;
 }
 
-.auth-logo img {
-  width: 220px;
-  max-width: 100%;
-  height: 120px;
-  object-fit: contain;
+.customer-brand {
+display: inline-flex;
+align-items: center;
+font-weight: 900;
 }
 
-.drawer-logo img {
-  width: 190px;
-  max-width: 100%;
-  height: 100px;
-  object-fit: contain;
+.auth-logo {
+text-align: center;
+margin: 4px 0 25px;
 }
+
+.auth-logo .site-wordmark {
+font-size: 25px;
+}
+
+.drawer-logo .site-wordmark {
+background: none;
+color: #fff;
+font-size: 21px;
+}
+
+Ye post kar na hai
 
 .hamburger{width:43px;height:43px;border-radius:12px;background:#eaf8ef;color:#159b55;font-size:24px;display:flex;align-items:center;justify-content:center;padding:0}
 .customer-user{font-size:12px;color:#53645a;font-weight:bold}
