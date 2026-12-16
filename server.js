@@ -649,8 +649,6 @@ color: #fff;
 font-size: 21px;
 }
 
-Ye post kar na hai
-
 .hamburger{width:43px;height:43px;border-radius:12px;background:#eaf8ef;color:#159b55;font-size:24px;display:flex;align-items:center;justify-content:center;padding:0}
 .customer-user{font-size:12px;color:#53645a;font-weight:bold}
 .customer-drawer{position:fixed;top:0;left:-290px;width:280px;height:100vh;background:#fff;z-index:100;padding:0 15px 25px;box-shadow:8px 0 30px #0002;transition:left .25s;overflow:auto}
