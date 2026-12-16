@@ -1156,6 +1156,7 @@ app.get("/auth/google/callback", async (req, res, next) => {
     );
 
     let user = r.rows[0];
+    let isNewUser = false;
 
     if (!user) {
       const base = (profile.name || email.split("@")[0])
@@ -1172,6 +1173,7 @@ app.get("/auth/google/callback", async (req, res, next) => {
       );
 
       user = r.rows[0];
+      isNewUser = true;
 
     } else if (!user.google_id) {
       await db(
@@ -1191,6 +1193,15 @@ app.get("/auth/google/callback", async (req, res, next) => {
       user.is_admin = true;
     }
 
+    if (isNewUser) {
+  await sendEmail(
+    email,
+    "Welcome to Assuu SMM Panel",
+    "Registration Successful",
+    `Hello ${user.username}, your Google account has been created successfully. Welcome to Assuu SMM Panel!`
+  );
+    }
+    
     createUserSession(req, user, res, true);
 
   } catch (e) {
