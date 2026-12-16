@@ -8,7 +8,7 @@ const rateLimit = require("express-rate-limit");
 const { Pool } = require("pg");
 const { OAuth2Client } = require("google-auth-library");
 const crypto = require("crypto");
-const path = require("path");
+const nodemailer = require("nodemailer");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -94,7 +94,75 @@ function money(v) {
 
 function message(v) {
   return `<div class="notice">${esc(v)}</div>`;
+} 
+
+/* EMAIL NOTIFICATION SYSTEM */
+
+async function sendEmail(to, subject, heading, bodyText) {
+  try {
+    if (!to) return;
+
+    const SMTP_HOST = process.env.SMTP_HOST;
+    const SMTP_PORT = Number(process.env.SMTP_PORT || 465);
+    const SMTP_USER = process.env.SMTP_USER;
+    const SMTP_PASS = process.env.SMTP_PASS;
+
+    if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) {
+      console.warn("Email skipped: SMTP settings are missing");
+      return;
+    }
+
+    const transporter = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: SMTP_PORT,
+      secure: String(process.env.SMTP_SECURE || "true").toLowerCase() === "true",
+      auth: {
+        user: SMTP_USER,
+        pass: SMTP_PASS
+      }
+    });
+
+    await transporter.sendMail({
+      from: process.env.MAIL_FROM || `"Assuu SMM Panel" <${SMTP_USER}>`,
+      to,
+      subject,
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:550px;margin:auto;padding:25px;background:#f5f8f6;border-radius:12px;">
+          <h2 style="color:#159b55;">${esc(heading)}</h2>
+          <p style="font-size:15px;color:#333;line-height:1.7;">
+            ${esc(bodyText)}
+          </p>
+          <hr>
+          <p style="color:#777;font-size:12px;">
+            Assuu SMM Panel
+          </p>
+        </div>
+      `
+    });
+
+    console.log("Email sent:", to);
+  } catch (error) {
+    console.error("Email notification failed:", error.message);
+  }
 }
+
+async function sendUserEmail(userId, subject, heading, bodyText) {
+  try {
+    const result = await db(
+      "SELECT email FROM users WHERE id=$1",
+      [userId]
+    );
+
+    const email = result.rows[0]?.email;
+
+    if (email) {
+      await sendEmail(email, subject, heading, bodyText);
+    }
+  } catch (error) {
+    console.error("Customer email error:", error.message);
+  }
+}
+
 
 function isInstagramService(name, category) {
   return /\binstagram\b|\binsta\b/i.test(`${name || ""} ${category || ""}`);
@@ -982,7 +1050,14 @@ app.post("/register", async (req, res, next) => {
       );
     }
 
-    createUserSession(req, r.rows[0], res, true);
+    await sendEmail(
+  email,
+  "Welcome to Assuu SMM Panel",
+  "Registration Successful",
+  `Hello ${username}, your account has been created successfully. Welcome to Assuu SMM Panel!`
+);
+
+createUserSession(req, r.rows[0], res, true);
   } catch (e) {
     if (e.code === "23505") {
       return res.status(400).send(page("Register", message("Username or email already exists.")));
@@ -1035,21 +1110,27 @@ app.get("/auth/google/callback", async (req, res, next) => {
 
     const email = profile.email.toLowerCase();
     let r = await db("SELECT * FROM users WHERE LOWER(email)=LOWER($1) LIMIT 1", [email]);
+    
     let user = r.rows[0];
+let isNewUser = false;
 
-    if (!user) {
-      const base = (profile.name || email.split("@")[0])
-        .replace(/[^a-zA-Z0-9_]/g, "").slice(0, 20) || "customer";
+if (!user) {
+  const base = (profile.name || email.split("@")[0])
+    .replace(/[^a-zA-Z0-9_]/g, "").slice(0, 20) || "customer";
 
-      const username = base + "_" + crypto.randomBytes(3).toString("hex");
+  const username = base + "_" + crypto.randomBytes(3).toString("hex");
 
-      r = await db(
-        `INSERT INTO users(username,email,google_id,referral_code)
-         VALUES($1,$2,$3,$4) RETURNING *`,
-        [username, email, profile.sub, referralCode()]
-      );
-      user = r.rows[0];
-    } else if (!user.google_id) {
+  r = await db(
+    `INSERT INTO users(username,email,google_id,referral_code)
+     VALUES($1,$2,$3,$4) RETURNING *`,
+    [username, email, profile.sub, referralCode()]
+  );
+
+  user = r.rows[0];
+  isNewUser = true;
+}
+    
+    else if (!user.google_id) {
       await db("UPDATE users SET google_id=$1 WHERE id=$2", [profile.sub, user.id]);
       user.google_id = profile.sub;
     }
@@ -1527,7 +1608,15 @@ app.post("/refund", requireLogin, async (req, res, next) => {
     );
 
     await c.query("COMMIT");
-    res.send(page("Refund", message("Refund request sent to Admin."), req.session.user));
+
+await sendUserEmail(
+  req.session.user.id,
+  "Refund Request Submitted",
+  "Refund Request Received",
+  `Your refund request of ₹${money(amount)} has been submitted successfully and is waiting for Admin approval.`
+);
+
+res.send(page("Refund", message("Refund request sent to Admin."), req.session.user));
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
     res.status(400).send(page("Refund", message(e.message), req.session.user));
@@ -2411,7 +2500,17 @@ app.post("/admin/payment/:id", requireLogin, requireAdmin, async (req, res, next
     }
 
     await c.query("COMMIT");
-    res.redirect("/admin/payments");
+
+if (req.body.action === "approve") {
+  await sendUserEmail(
+    p.user_id,
+    "Add Funds Successful",
+    "Add Funds Approved",
+    `Your wallet has been successfully credited with ₹${money(p.amount)}.`
+  );
+}
+
+res.redirect("/admin/payments");
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
     res.status(400).send(
@@ -2520,7 +2619,17 @@ app.post("/admin/refund/:id", requireLogin, requireAdmin, async (req, res, next)
     }
 
     await c.query("COMMIT");
-    res.redirect("/admin/refunds");
+
+if (req.body.action === "approve") {
+  await sendUserEmail(
+    f.user_id,
+    "Refund Approved",
+    "Refund Request Approved",
+    `Your refund request of ₹${money(f.amount)} has been approved successfully.`
+  );
+}
+
+res.redirect("/admin/refunds");
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
     res.status(400).send(
