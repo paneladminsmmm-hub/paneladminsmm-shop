@@ -1140,6 +1140,15 @@ if (!user) {
       user.is_admin = true;
     }
 
+    if (isNewUser) {
+  await sendEmail(
+    email,
+    "Welcome to Assuu SMM Panel",
+    "Registration Successful",
+    `Hello ${user.username}, your Google account has been created successfully.`
+  );
+    }
+  
     createUserSession(req, user, res, true);
   } catch (e) { next(e); }
 });
