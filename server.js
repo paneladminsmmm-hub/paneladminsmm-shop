@@ -74,11 +74,19 @@ if (process.env.NODE_ENV === "production" && !SESSION_SECRET) {
   throw new Error("SESSION_SECRET is required");
 }
 
-const googleClient = new OAuth2Client(
-  GOOGLE_CLIENT_ID,
-  GOOGLE_CLIENT_SECRET,
-  APP_URL ? APP_URL + "/auth/google/callback" : undefined
-);
+const GOOGLE_ORIGIN_BY_HOST = {
+  "assuusmmpanel.in": "https://assuusmmpanel.in",
+  "paneladminsmm-shop-1.onrender.com":
+    "https://paneladminsmm-shop-1.onrender.com"
+};
+
+function getGoogleOAuthClient(origin) {
+  return new OAuth2Client(
+    GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET,
+    origin + "/auth/google/callback"
+  );
+}
 
 /* HELPERS */
 
@@ -1066,18 +1074,36 @@ createUserSession(req, r.rows[0], res, true);
     next(e);
   }
 });
-/* GOOGLE LOGIN */
+
+/* GOOGLE LOGIN - BOTH DOMAINS */
 
 app.get("/auth/google", (req, res) => {
-  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET || !APP_URL) {
-    return res.status(503).send("Google Login environment settings are missing");
+  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+    return res.status(503).send(
+      "Google Login environment settings are missing"
+    );
+  }
+
+  const origin =
+    GOOGLE_ORIGIN_BY_HOST[String(req.hostname).toLowerCase()];
+
+  if (!origin) {
+    return res.status(400).send("Invalid website domain");
   }
 
   const state = crypto.randomBytes(24).toString("hex");
+
   req.session.googleState = state;
+  req.session.googleOrigin = origin;
 
   req.session.save(err => {
-    if (err) return res.status(500).send("Could not start Google Login");
+    if (err) {
+      return res.status(500).send(
+        "Could not start Google Login"
+      );
+    }
+
+    const googleClient = getGoogleOAuthClient(origin);
 
     res.redirect(googleClient.generateAuthUrl({
       access_type: "online",
@@ -1089,14 +1115,27 @@ app.get("/auth/google", (req, res) => {
 
 app.get("/auth/google/callback", async (req, res, next) => {
   try {
-    if (!req.query.code || req.query.state !== req.session.googleState) {
+    const origin = req.session.googleOrigin;
+
+    if (
+      !req.query.code ||
+      req.query.state !== req.session.googleState ||
+      !origin ||
+      !Object.values(GOOGLE_ORIGIN_BY_HOST).includes(origin)
+    ) {
       return res.status(400).send("Google login state error");
     }
 
     delete req.session.googleState;
+    delete req.session.googleOrigin;
+
+    const googleClient = getGoogleOAuthClient(origin);
 
     const { tokens } = await googleClient.getToken(req.query.code);
-    if (!tokens.id_token) return res.status(400).send("Google ID token missing");
+
+    if (!tokens.id_token) {
+      return res.status(400).send("Google ID token missing");
+    }
 
     const ticket = await googleClient.verifyIdToken({
       idToken: tokens.id_token,
@@ -1110,49 +1149,56 @@ app.get("/auth/google/callback", async (req, res, next) => {
     }
 
     const email = profile.email.toLowerCase();
-    let r = await db("SELECT * FROM users WHERE LOWER(email)=LOWER($1) LIMIT 1", [email]);
-    
+
+    let r = await db(
+      "SELECT * FROM users WHERE LOWER(email)=LOWER($1) LIMIT 1",
+      [email]
+    );
+
     let user = r.rows[0];
-let isNewUser = false;
 
-if (!user) {
-  const base = (profile.name || email.split("@")[0])
-    .replace(/[^a-zA-Z0-9_]/g, "").slice(0, 20) || "customer";
+    if (!user) {
+      const base = (profile.name || email.split("@")[0])
+        .replace(/[^a-zA-Z0-9_]/g, "")
+        .slice(0, 20) || "customer";
 
-  const username = base + "_" + crypto.randomBytes(3).toString("hex");
+      const username =
+        base + "_" + crypto.randomBytes(3).toString("hex");
 
-  r = await db(
-    `INSERT INTO users(username,email,google_id,referral_code)
-     VALUES($1,$2,$3,$4) RETURNING *`,
-    [username, email, profile.sub, referralCode()]
-  );
+      r = await db(
+        `INSERT INTO users(username,email,google_id,referral_code)
+         VALUES($1,$2,$3,$4) RETURNING *`,
+        [username, email, profile.sub, referralCode()]
+      );
 
-  user = r.rows[0];
-  isNewUser = true;
-}
-    
-    else if (!user.google_id) {
-      await db("UPDATE users SET google_id=$1 WHERE id=$2", [profile.sub, user.id]);
+      user = r.rows[0];
+
+    } else if (!user.google_id) {
+      await db(
+        "UPDATE users SET google_id=$1 WHERE id=$2",
+        [profile.sub, user.id]
+      );
+
       user.google_id = profile.sub;
     }
 
     if (ADMIN_EMAIL && email === ADMIN_EMAIL) {
-      await db("UPDATE users SET is_admin=TRUE WHERE id=$1", [user.id]);
+      await db(
+        "UPDATE users SET is_admin=TRUE WHERE id=$1",
+        [user.id]
+      );
+
       user.is_admin = true;
     }
 
-    if (isNewUser) {
-  await sendEmail(
-    email,
-    "Welcome to Assuu SMM Panel",
-    "Registration Successful",
-    `Hello ${user.username}, your Google account has been created successfully.`
-  );
-    }
-  
     createUserSession(req, user, res, true);
-  } catch (e) { next(e); }
+
+  } catch (e) {
+    next(e);
+  }
 });
+
+
 
 app.get("/dashboard", requireLogin, (req, res) => {
   res.redirect(req.session.user.is_admin ? "/admin" : "/services");
