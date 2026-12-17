@@ -2021,26 +2021,7 @@ app.post("/admin/provider-test", requireLogin, requireAdmin, async (req, res) =>
   }
 });
 
-/* IMPORT INSTAGRAM SERVICES */
 
-app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
-  try {
-    if (await setting("provider_enabled") !== "true") {
-      throw new Error("Provider API is disabled");
-    }
-
-    const list = await providerRequest({ action: "services" });
-    if (!Array.isArray(list)) throw new Error("Invalid provider response");
-
-    await db("UPDATE services SET active=FALSE WHERE provider_source='socialadd'");
-
-    let imported = 0;
-    let skipped = 0;
-
-    for (const item of list) {
-      const providerId = String(item.service || "").trim();
-      const name = String(item.name || "").trim();
-      const rawCategory = String(item.category || "").trim();
 /* IMPORT RAINOSHK SMM SERVICES */
 
 app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
@@ -2191,9 +2172,12 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
   }
 });
 
+
 /* ADMIN SERVICES */
 
-const r = await db(
+app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const r = await db(
   `SELECT * FROM services
    ORDER BY id DESC
    LIMIT 1000`
