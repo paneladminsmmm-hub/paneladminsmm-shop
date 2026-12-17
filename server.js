@@ -531,7 +531,7 @@ function page(title, body, user = null) {
     <div class="customer-drawer" id="customerDrawer">
       <div class="drawer-head">
         <div class="drawer-logo">
-  <img src="/dma-logo.png" alt="DMA Digital Marketing Agency India">
+  <span class="assuu-brand">assuusmmpanel.in</span>
 </div>
         <div class="drawer-user">${esc(user.username)}</div>
       </div>
@@ -709,8 +709,8 @@ body:has(.dashboard-wrap){background:#20b3c7}
 ${user && !isAdmin ? `
 <header class="customer-topbar">
   <button class="hamburger" onclick="openCustomerMenu()">☰</button>
-  <a class="customer-brand" href="/services">
-  <img class="dma-logo" src="/dma-logo.png" alt="DMA Digital Marketing Agency India">
+  <a class="assuu-brand" href="/services">
+  assuusmmpanel.in
 </a>
   <span class="customer-user">${esc(user.username)}</span>
 </header>
@@ -718,10 +718,8 @@ ${customerNav}
 <main class="customer-main">${body}</main>
 ` : isAdmin ? `
 <header class="topbar">
-  <a href="/admin" style="display:flex;align-items:center;">
-  <img src="/dma-logo.png"
-       alt="DMA Digital Marketing Agency India"
-       style="width:58px;height:58px;object-fit:contain;">
+  <a href="/admin" class="assuu-brand">
+  assuusmmpanel.in
 </a>
   <span>${esc(user.username)} · Admin</span>
   <button class="mobile-menu" onclick="document.getElementById('sidebar').classList.toggle('show')">☰</button>
@@ -729,9 +727,7 @@ ${customerNav}
 <div class="admin-shell">
 <aside class="sidebar" id="sidebar">
 <div class="sidebar-logo" style="text-align:center;">
-  <img src="/dma-logo.png"
-       alt="DMA Digital Marketing Agency India"
-       style="width:100%;max-width:190px;height:160px;object-fit:contain;">
+  <span class="assuu-brand">assuusmmpanel.in</span>
 </div>
   ${adminMenu}
   <div class="card" style="background:#172d61;color:white">
@@ -743,10 +739,9 @@ ${customerNav}
 </div>
 ` : `
 <header class="customer-topbar">
-<a class="customer-brand" href="/login">
-<img class="dma-logo" src="/dma-logo.png" alt="Digital Marketing Agency India">
-</a>
-<span style="font-size:12px;color:#607267">Digital Marketing Agency India</span>
+  <a class="assuu-brand" href="/login">
+    assuusmmpanel.in
+  </a>
 </header>${body}
 `}
 ${user ? socialSupportLinks() : ""}
@@ -805,7 +800,7 @@ app.get("/login", (req, res) => {
   res.send(page("Login", `
     <div class="auth-page"><div class="auth-card">
       <div class="auth-logo">
-  <img src="/dma-logo.png" alt="DMA Digital Marketing Agency India">
+  <span class="assuu-brand">assuusmmpanel.in</span>
 </div>
       <h1 class="auth-title">Welcome Back!</h1>
       <p class="auth-subtitle">Sign in to continue to your account</p>
@@ -861,8 +856,8 @@ app.get("/forgot-password", (req, res) => {
   res.send(page("Forgot Password", `
     <div class="auth-page"><div class="auth-card">
       <div class="auth-logo">
-        <img src="/dma-logo.png" alt="DMA Digital Marketing Agency India">
-      </div>
+  <span class="assuu-brand">assuusmmpanel.in</span>
+</div>
       <h2 class="auth-title">Forgot Password?</h2>
       <p class="auth-subtitle">Contact our support team to recover your account.</p>
       <a class="auth-submit" style="display:block;text-align:center;color:white;padding:14px" href="${esc(WHATSAPP_LINK)}">Contact WhatsApp Support</a>
@@ -880,8 +875,8 @@ app.get("/register", (req, res) => {
   res.send(page("Register", `
     <div class="auth-page"><div class="auth-card">
       <div class="auth-logo">
-        <img src="/dma-logo.png" alt="DMA Digital Marketing Agency India">
-      </div>
+  <span class="assuu-brand">assuusmmpanel.in</span>
+</div>
 
       <h1 class="auth-title">Get Started!</h1>
       <p class="auth-subtitle">Create your account and start using our services</p>
