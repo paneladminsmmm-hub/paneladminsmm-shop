@@ -51,10 +51,10 @@ const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "admin";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 
 const PROVIDER_URL = String(
-  process.env.SOCIALADD_API_URL || "https://socialadd.in/api/v2"
+  process.env.RAINOSHK_API_URL || "https://rainoshksmm.shop/api/v2"
 ).trim();
 
-const PROVIDER_KEY = String(process.env.SOCIALADD_API_KEY || "").trim();
+const PROVIDER_KEY = String(process.env.RAINOSHK_API_KEY || "").trim();
 const UPI_ID = process.env.UPI_ID || "";
 const SESSION_SECRET = process.env.SESSION_SECRET || "";
 
@@ -223,7 +223,7 @@ async function setupDatabase() {
     CREATE TABLE IF NOT EXISTS services(
       id SERIAL PRIMARY KEY,
       provider_id TEXT,
-      provider_source TEXT DEFAULT 'socialadd',
+      provider_source TEXT DEFAULT 'rainoshksmm',
       provider_type TEXT DEFAULT 'Default',
       name TEXT NOT NULL,
       category TEXT DEFAULT 'Other',
@@ -240,7 +240,8 @@ async function setupDatabase() {
   `);
 
   await db(`
-    ALTER TABLE services ADD COLUMN IF NOT EXISTS provider_source TEXT DEFAULT 'socialadd';
+  ALTER TABLE services ADD COLUMN IF NOT EXISTS provider_source TEXT DEFAULT 'rainoshksmm';
+ALTER TABLE services ALTER COLUMN provider_source SET DEFAULT 'rainoshksmm';
     ALTER TABLE services ADD COLUMN IF NOT EXISTS provider_type TEXT DEFAULT 'Default';
     ALTER TABLE services ADD COLUMN IF NOT EXISTS provider_rate NUMERIC(14,6) DEFAULT 0;
     ALTER TABLE services ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';
@@ -397,26 +398,11 @@ async function setupDatabase() {
     WHERE provider_id IS NOT NULL
   `);
 
-  const existing = await db(
-    "SELECT id,name,category,provider_source FROM services"
-  );
-
-  for (const s of existing.rows) {
-    // Keep manually added services unchanged during every server restart.
-    if (s.provider_source !== "socialadd") continue;
-
-    const group = isInstagramService(s.name, s.category)
-      ? getInstagramGroup(s.name, s.category) : null;
-
-    if (group && INSTAGRAM_GROUPS.includes(group)) {
-      await db(
-        "UPDATE services SET category='Instagram',service_group=$1 WHERE id=$2",
-        [group, s.id]
-      );
-    } else {
-      await db("UPDATE services SET active=FALSE WHERE id=$1", [s.id]);
-    }
-  }
+// Disable old SocialAdd services.
+// New Rainoshksmm services will be imported from admin panel.
+await db(
+  "UPDATE services SET active=FALSE WHERE provider_source='socialadd'"
+);
 
   if (ADMIN_EMAIL) {
     await db("UPDATE users SET is_admin=TRUE WHERE LOWER(email)=LOWER($1)", [ADMIN_EMAIL]);
@@ -762,13 +748,21 @@ function closeCustomerMenu(){
 /* API PROVIDER */
 
 async function providerRequest(params) {
-  if (!PROVIDER_KEY) throw new Error("SocialAdd API key missing");
+  if (!PROVIDER_KEY) {
+    throw new Error("Rainoshksmm API key missing");
+  }
 
-  const body = new URLSearchParams({ key: PROVIDER_KEY, ...params });
+  const body = new URLSearchParams({
+    key: PROVIDER_KEY,
+    ...params
+  });
 
   const response = await fetch(PROVIDER_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Accept": "application/json"
+    },
     body,
     signal: AbortSignal.timeout(30000)
   });
@@ -776,7 +770,9 @@ async function providerRequest(params) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok || data.error) {
-    throw new Error(data.error || `Provider HTTP ${response.status}`);
+    throw new Error(
+      data.error || `Provider HTTP ${response.status}`
+    );
   }
 
   return data;
@@ -1078,16 +1074,23 @@ const stats = wallet.rows[0] || {
   total_spent: 0,
   panel_orders: 0
 };
-    const result = await db(
-      `SELECT * FROM services WHERE active=TRUE AND category='Instagram'
-       AND service_group=ANY($1::text[]) ORDER BY service_group,id`,
-      [INSTAGRAM_GROUPS]
-    );
 
-    const services = result.rows;
-    const categories = INSTAGRAM_GROUPS.filter(g =>
-      services.some(s => s.service_group === g)
-    );
+    const result = await db(
+  `SELECT * FROM services
+   WHERE active=TRUE
+   ORDER BY service_group,id`
+);
+
+const services = result.rows;
+
+const categories = [
+  ...new Set(
+    services
+      .map(s => s.service_group || s.category || "Other")
+      .filter(Boolean)
+  )
+];
+    
 
     const payload = services.map(s => ({
       id: s.id, providerId: String(s.provider_id || ""),
@@ -1141,12 +1144,12 @@ res.send(page("New Order", `
 
   <div class="card">
 
-        <h2 style="margin-top:22px">Instagram New Order</h2>
+        <h2 style="margin-top:22px">New Order</h2>
         ${enabled === "true" ? `
         <form method="POST" action="/order" id="orderForm">
-          <label>Search Instagram Services</label>
+          <label>Search Services</label>
           <input type="search" id="serviceSearch" placeholder="Search service...">
-          <label>Instagram Category</label>
+          <label>Category</label>
           <select id="categorySelect" required>
             <option value="">Select Category</option>
             ${categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
@@ -1159,7 +1162,7 @@ res.send(page("New Order", `
           <div class="notice" id="serviceDescription">Select a service.</div>
           <label>Average Time</label>
           <div class="notice" id="averageTime">—</div>
-          <label>Instagram Link</label>
+          <label>Service Link</label>
           <input name="link" required maxlength="2000" placeholder="Paste Instagram post/profile link">
           <label>Quantity</label>
           <input name="quantity" id="quantity" type="number" min="1" required>
@@ -1229,10 +1232,11 @@ res.send(page("New Order", `
 app.get("/service-list", requireLogin, async (req, res, next) => {
   try {
     const r = await db(
-      `SELECT id,name,service_group,description,average_time,rate,min,max
-       FROM services WHERE active=TRUE AND category='Instagram'
-       ORDER BY service_group,id`
-    );
+  `SELECT id,name,service_group,description,average_time,rate,min,max
+   FROM services
+   WHERE active=TRUE
+   ORDER BY service_group,id`
+);
 
     const rows = r.rows.map(s => `
       <tr><td>${esc(s.id)}</td><td>${esc(s.service_group)}</td>
@@ -1273,18 +1277,26 @@ app.post("/order", requireLogin, async (req, res, next) => {
     }
 
     const sr = await client.query(
-      `SELECT * FROM services WHERE id=$1 AND active=TRUE
-       AND category='Instagram' AND service_group=ANY($2::text[]) FOR UPDATE`,
-      [req.body.service_id, INSTAGRAM_GROUPS]
-    );
+  `SELECT * FROM services
+   WHERE id=$1 AND active=TRUE
+   FOR UPDATE`,
+  [req.body.service_id]
+);
 
-    const service = sr.rows[0];
-    if (!service) throw new Error("Instagram service not found");
+const service = sr.rows[0];
 
-    if (service.provider_source === "socialadd" &&
-        (await setting("provider_enabled") !== "true" || !PROVIDER_KEY || !service.provider_id)) {
-      throw new Error("Provider API is disabled or service configuration missing");
-    }
+if (!service) {
+  throw new Error("Service not found");
+}
+
+if (service.provider_source === "rainoshksmm" &&
+    (
+      await setting("provider_enabled") !== "true" ||
+      !PROVIDER_KEY ||
+      !service.provider_id
+    )) {
+  throw new Error("Provider API is disabled or service configuration missing");
+}
 
     const quantity = Number(req.body.quantity);
     const link = String(req.body.link || "").trim();
@@ -1317,7 +1329,7 @@ app.post("/order", requireLogin, async (req, res, next) => {
     orderId = or.rows[0].id;
     await client.query("COMMIT");
 
-    if (service.provider_source === "socialadd") {
+    if (service.provider_source === "rainoshksmm") {
       try {
         const data = await providerRequest({
           action: "add", service: String(service.provider_id),
@@ -1984,9 +1996,8 @@ app.get("/admin/provider", requireLogin, requireAdmin, async (req, res, next) =>
 
     res.send(page("Admin Provider", `
       <div class="admin-heading"><div><h1>API Provider Management</h1>
-      <p>Manage your SocialAdd API connection</p></div></div>
-      <div class="card">
-        <h3>SocialAdd Provider</h3>
+      <p>Manage your Rainoshksmm API connection</p>
+<h3>Rainoshksmm Provider</h3>
         <p>Connection status: <b>${enabled === "true" ? "Enabled" : "Disabled"}</b></p>
         <p>API URL: ${esc(PROVIDER_URL)}</p>
         <p>API key: ${PROVIDER_KEY ? "Configured" : "Missing"}</p>
@@ -1995,7 +2006,7 @@ app.get("/admin/provider", requireLogin, requireAdmin, async (req, res, next) =>
           <button name="value" value="false">Disable Provider</button>
         </form>
         <form method="POST" action="/admin/provider-test"><button>Test Provider API</button></form>
-        <form method="POST" action="/admin/import"><button>Import / Update Instagram Services</button></form>
+        <form method="POST" action="/admin/import"><button>Import / Update All Services</button>
       </div>
     `, req.session.user));
   } catch (e) { next(e); }
@@ -2030,71 +2041,163 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
       const providerId = String(item.service || "").trim();
       const name = String(item.name || "").trim();
       const rawCategory = String(item.category || "").trim();
+/* IMPORT RAINOSHK SMM SERVICES */
 
-      if (!providerId || !name || !isInstagramService(name, rawCategory)) {
+app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
+  try {
+    if (await setting("provider_enabled") !== "true") {
+      throw new Error("Provider API is disabled");
+    }
+
+    const list = await providerRequest({
+      action: "services"
+    });
+
+    if (!Array.isArray(list)) {
+      throw new Error("Invalid provider services response");
+    }
+
+    // Disable old provider services before importing updated list.
+    await db(`
+      UPDATE services
+      SET active=FALSE
+      WHERE provider_source IN ('socialadd','rainoshksmm')
+    `);
+
+    let imported = 0;
+    let skipped = 0;
+
+    for (const item of list) {
+      const providerId = String(item.service || "").trim();
+      const name = String(item.name || "").trim();
+      const category = String(
+        item.category || "Other"
+      ).trim().slice(0, 200);
+
+      const providerRate = Number(item.rate);
+      const min = Number(item.min);
+      const max = Number(item.max);
+
+      const providerType = String(
+        item.type || "Default"
+      ).slice(0, 100);
+
+      if (
+        !providerId ||
+        !name ||
+        !Number.isFinite(providerRate) ||
+        providerRate <= 0 ||
+        !Number.isInteger(min) ||
+        !Number.isInteger(max) ||
+        min < 1 ||
+        max < min
+      ) {
         skipped++;
         continue;
       }
 
-      const group = getInstagramGroup(name, rawCategory);
-      if (!group || !INSTAGRAM_GROUPS.includes(group)) {
-        skipped++;
-        continue;
-      }
+      const description = String(
+        item.description || ""
+      ).slice(0, 5000);
 
-      const providerRate = Number(item.rate || 0);
-      const min = Number(item.min || 1);
-      const max = Number(item.max || 1000000);
+      const average = String(
+        item.average_time ||
+        item.avg_time ||
+        item.averageTime ||
+        item.time ||
+        ""
+      ).slice(0, 200);
 
-      if (!Number.isFinite(providerRate) || providerRate <= 0 ||
-          !Number.isInteger(min) || !Number.isInteger(max) ||
-          min < 1 || max < min) {
-        skipped++;
-        continue;
-      }
-
-      const sellingRate = providerRate * 1.70;
-      const average = String(item.average_time || item.avg_time ||
-        item.averageTime || item.time || "").slice(0, 200);
-      const description = String(item.description || "").slice(0, 5000);
-      const providerType = String(item.type || "Default").slice(0, 100);
+      // Exact provider rate. No markup and no currency conversion.
+      const sellingRate = providerRate;
 
       await db(
         `INSERT INTO services(
-          provider_id,provider_source,provider_type,name,category,service_group,
-          description,average_time,rate,provider_rate,min,max,active
+          provider_id,
+          provider_source,
+          provider_type,
+          name,
+          category,
+          service_group,
+          description,
+          average_time,
+          rate,
+          provider_rate,
+          min,
+          max,
+          active
         )
-        VALUES($1,'socialadd',$2,$3,'Instagram',$4,$5,$6,$7,$8,$9,$10,TRUE)
-        ON CONFLICT(provider_source,provider_id) WHERE provider_id IS NOT NULL
-        DO UPDATE SET provider_type=EXCLUDED.provider_type,name=EXCLUDED.name,
-        category='Instagram',service_group=EXCLUDED.service_group,
-        description=EXCLUDED.description,average_time=EXCLUDED.average_time,
-        rate=EXCLUDED.rate,provider_rate=EXCLUDED.provider_rate,
-        min=EXCLUDED.min,max=EXCLUDED.max,active=TRUE`,
-        [providerId, providerType, name, group, description, average,
-          sellingRate, providerRate, min, max]
+        VALUES(
+          $1,
+          'rainoshksmm',
+          $2,
+          $3,
+          $4,
+          $4,
+          $5,
+          $6,
+          $7,
+          $7,
+          $8,
+          $9,
+          TRUE
+        )
+        ON CONFLICT(provider_source,provider_id)
+        WHERE provider_id IS NOT NULL
+        DO UPDATE SET
+          provider_type=EXCLUDED.provider_type,
+          name=EXCLUDED.name,
+          category=EXCLUDED.category,
+          service_group=EXCLUDED.service_group,
+          description=EXCLUDED.description,
+          average_time=EXCLUDED.average_time,
+          rate=EXCLUDED.rate,
+          provider_rate=EXCLUDED.provider_rate,
+          min=EXCLUDED.min,
+          max=EXCLUDED.max,
+          active=TRUE`,
+        [
+          providerId,
+          providerType,
+          name,
+          category,
+          description,
+          average,
+          sellingRate,
+          min,
+          max
+        ]
       );
 
       imported++;
     }
 
-    res.send(page("Admin Services", message(
-      `Imported or updated: ${imported}. Skipped: ${skipped}.`
-    ), req.session.user));
+    res.send(page(
+      "Admin Services",
+      message(
+        `Rainoshksmm import completed. Imported: ${imported}. Skipped: ${skipped}.`
+      ),
+      req.session.user
+    ));
+
   } catch (e) {
-    res.status(500).send(page("Admin Services", message(e.message), req.session.user));
+    res.status(500).send(
+      page(
+        "Admin Services",
+        message(e.message),
+        req.session.user
+      )
+    );
   }
 });
 
 /* ADMIN SERVICES */
 
-app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) => {
-  try {
-    const r = await db(
-      `SELECT * FROM services WHERE category='Instagram'
-       AND service_group=ANY($1::text[]) ORDER BY id DESC LIMIT 1000`,
-      [INSTAGRAM_GROUPS]
-    );
+const r = await db(
+  `SELECT * FROM services
+   ORDER BY id DESC
+   LIMIT 1000`
+);
 
     const rows = r.rows.map(s => `
       <tr>
@@ -2283,17 +2386,15 @@ app.post("/admin/service/:id", requireLogin, requireAdmin, async (req, res, next
       }
 
       await db(
-        `UPDATE services SET rate=$1 WHERE id=$2 AND category='Instagram'
-         AND service_group=ANY($3::text[])`,
-        [rate, id, INSTAGRAM_GROUPS]
+        `UPDATE services SET rate=$1 WHERE id=$2`,
+[rate, id]
       );
     } else {
       const active = req.body.action === "enable";
 
       await db(
-        `UPDATE services SET active=$1 WHERE id=$2 AND category='Instagram'
-         AND service_group=ANY($3::text[])`,
-        [active, id, INSTAGRAM_GROUPS]
+        `UPDATE services SET active=$1 WHERE id=$2`,
+[active, id]
       );
     }
 
