@@ -2290,30 +2290,32 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
       const description = String(item.description || "").slice(0, 5000);
       const providerType = String(item.type || "Default").slice(0, 100);
 
-      await db(
+            await db(
         `INSERT INTO services(
           provider_id,provider_source,provider_type,name,category,service_group,
           description,average_time,rate,provider_rate,min,max,active
         )
         VALUES($1,'socialadd',$2,$3,'Instagram',$4,$5,$6,$7,$8,$9,$10,TRUE)
         ON CONFLICT(provider_source,provider_id) WHERE provider_id IS NOT NULL
-        DO UPDATE SET provider_type=EXCLUDED.provider_type,name=EXCLUDED.name,
-        category='Instagram',service_group=EXCLUDED.service_group,
-        description=EXCLUDED.description,average_time=EXCLUDED.average_time,
-        
-rate=CASE
-  WHEN services.admin_price_locked=TRUE
-  THEN services.rate
-  ELSE EXCLUDED.rate
-END,
-provider_rate=EXCLUDED.provider_rate,
-
-        min=EXCLUDED.min,
-max=EXCLUDED.max,
-active=CASE
-  WHEN services.admin_disabled=TRUE THEN FALSE
-  ELSE TRUE
-END
+        DO UPDATE SET
+          provider_type=EXCLUDED.provider_type,
+          name=EXCLUDED.name,
+          category='Instagram',
+          service_group=EXCLUDED.service_group,
+          description=EXCLUDED.description,
+          average_time=EXCLUDED.average_time,
+          rate=CASE
+            WHEN services.admin_price_locked=TRUE
+            THEN services.rate
+            ELSE EXCLUDED.rate
+          END,
+          provider_rate=EXCLUDED.provider_rate,
+          min=EXCLUDED.min,
+          max=EXCLUDED.max,
+          active=CASE
+            WHEN services.admin_disabled=TRUE THEN FALSE
+            ELSE TRUE
+          END`,
         [providerId, providerType, name, group, description, average,
           sellingRate, providerRate, min, max]
       );
