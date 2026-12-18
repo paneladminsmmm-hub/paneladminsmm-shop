@@ -44,7 +44,7 @@ pool.on("error", err => console.error("PostgreSQL:", err));
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "";
-const APP_URL = (process.env.APP_URL || "").replace(/\/$/, "");
+const APP_URL = (process.env.APP_URL || "https://assuusmmpanel.in").replace(/\/$/, "");
 
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "admin";
