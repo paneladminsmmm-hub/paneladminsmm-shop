@@ -828,6 +828,53 @@ async function syncProviderOrder(order) {
   );
 }
 
+
+
+/* GOOGLE SEO - SITEMAP AND ROBOTS */
+
+const PUBLIC_SITE_URL = "https://assuusmmpanel.in";
+
+app.get("/robots.txt", (req, res) => {
+  res.status(200).type("text/plain").send(
+    "User-agent: *\n" +
+    "Allow: /\n" +
+    "Disallow: /admin\n" +
+    "Disallow: /services\n" +
+    "Disallow: /funds\n" +
+    "Disallow: /api\n" +
+    "Disallow: /account\n" +
+    "Disallow: /support\n" +
+    "Disallow: /refund\n" +
+    "Disallow: /transfer\n" +
+    "Sitemap: " + PUBLIC_SITE_URL + "/sitemap.xml\n"
+  );
+});
+
+app.get("/sitemap.xml", (req, res) => {
+  const today = new Date().toISOString().slice(0, 10);
+
+  const pages = [
+    "/",
+    "/login",
+    "/register"
+  ];
+
+  const urls = pages.map(path =>
+    `<url>
+      <loc>${PUBLIC_SITE_URL}${path}</loc>
+      <lastmod>${today}</lastmod>
+    </url>`
+  ).join("");
+
+  res.status(200).type("application/xml").send(
+    `<?xml version="1.0" encoding="UTF-8"?>
+    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      ${urls}
+    </urlset>`
+  );
+});
+
+  
 /* HOME */
 
 app.get("/", (req, res) => {
