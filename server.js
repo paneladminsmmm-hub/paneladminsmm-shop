@@ -1391,6 +1391,8 @@ app.post("/order", requireLogin, async (req, res, next) => {
     res.status(400).send(page("Order", message(e.message), req.session.user));
   } finally { client.release(); }
 });
+
+
 /* CUSTOMER ORDERS */
 
 app.get("/orders", requireLogin, async (req, res, next) => {
@@ -1416,18 +1418,180 @@ app.get("/orders", requireLogin, async (req, res, next) => {
       [req.session.user.id]
     );
 
-    const rows = r.rows.map(o => `
-      <tr><td>${esc(o.id)}</td><td>${esc(o.service_name || o.service_id)}</td>
-      <td>${esc(o.quantity)}</td><td>₹${money(o.charge)}</td><td>${esc(o.status)}</td></tr>
-    `).join("");
+    const rows = r.rows.map(o => {
+      let safeLink = "";
+      try {
+        const parsed = new URL(String(o.link || ""));
+        if (["http:", "https:"].includes(parsed.protocol)) {
+          safeLink = parsed.href;
+        }
+      } catch {}
+
+      const date = o.created_at
+        ? new Date(o.created_at).toLocaleString("en-IN", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit"
+          })
+        : "—";
+
+      return `
+        <tr class="order-row" data-status="${esc(String(o.status || "").toLowerCase())}">
+          <td>${esc(o.id)}</td>
+          <td>${date}</td>
+          <td>
+            ${safeLink
+              ? `<a href="${esc(safeLink)}" target="_blank" rel="noopener noreferrer">${esc(o.link)}</a>`
+              : "—"}
+          </td>
+          <td>₹${money(o.charge)}</td>
+          <td>${esc(o.start_count ?? "—")}</td>
+          <td>${esc(o.quantity)}</td>
+          <td>${esc(o.status)}</td>
+        </tr>
+      `;
+    }).join("");
 
     res.send(page("My Orders", `
-      <div class="card"><h2>My Orders</h2><div class="table-wrap">
-      <table><tr><th>ID</th><th>Service</th><th>Quantity</th><th>Charge</th><th>Status</th></tr>
-      ${rows || "<tr><td colspan='5'>No orders yet</td></tr>"}</table></div></div>
+      <style>
+        .order-tabs {
+          display:flex;
+          gap:7px;
+          overflow-x:auto;
+          padding:8px 0 14px;
+        }
+        .order-tabs button {
+          white-space:nowrap;
+          padding:9px 13px;
+          font-size:12px;
+          background:#dceff1;
+          color:#31515b;
+        }
+        .order-tabs button.active {
+          background:#16b5d0;
+          color:white;
+        }
+        .order-search {
+          display:flex;
+          gap:8px;
+          align-items:center;
+        }
+        .order-table {
+          min-width:850px;
+          font-size:12px;
+        }
+        .order-table th {
+          background:#e8f5f3;
+        }
+        .order-table td {
+          background:#f5fcfa;
+          vertical-align:middle;
+          overflow-wrap:anywhere;
+        }
+        .order-table a {
+          color:#1679b9;
+          text-decoration:none;
+          word-break:break-all;
+        }
+        .order-table a:hover {
+          text-decoration:underline;
+        }
+      </style>
+
+      <div class="card">
+        <h2>📦 My Orders</h2>
+
+        <div class="order-tabs" id="customerOrderTabs">
+          <button class="active" data-filter="all">All</button>
+          <button data-filter="pending">Pending</button>
+          <button data-filter="in progress">In Progress</button>
+          <button data-filter="completed">Completed</button>
+          <button data-filter="partial">Partial</button>
+          <button data-filter="processing">Processing</button>
+          <button data-filter="canceled">Canceled</button>
+        </div>
+
+        <div class="order-search">
+          <input id="customerOrderSearch"
+            placeholder="Search Order ID..."
+            type="search">
+        </div>
+
+        <div class="table-wrap">
+          <table class="order-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Date</th>
+                <th>Link</th>
+                <th>Charge</th>
+                <th>Start Count</th>
+                <th>Quantity</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="customerOrderRows">
+              ${rows || "<tr><td colspan='7'>No orders yet</td></tr>"}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <script>
+        let customerOrderFilter = "all";
+
+        const customerRows = document.querySelectorAll(
+          "#customerOrderRows .order-row"
+        );
+
+        function filterCustomerOrders() {
+          const search = document.getElementById(
+            "customerOrderSearch"
+          ).value.toLowerCase();
+
+          customerRows.forEach(row => {
+            const status = row.dataset.status;
+            const id = row.cells[0].textContent.toLowerCase();
+
+            const matchStatus =
+              customerOrderFilter === "all" ||
+              status === customerOrderFilter;
+
+            const matchSearch = id.includes(search);
+
+            row.style.display =
+              matchStatus && matchSearch ? "" : "none";
+          });
+        }
+
+        document.querySelectorAll(
+          "#customerOrderTabs button"
+        ).forEach(button => {
+          button.addEventListener("click", () => {
+            document.querySelectorAll(
+              "#customerOrderTabs button"
+            ).forEach(b => b.classList.remove("active"));
+
+            button.classList.add("active");
+            customerOrderFilter = button.dataset.filter;
+            filterCustomerOrders();
+          });
+        });
+
+        document.getElementById(
+          "customerOrderSearch"
+        ).addEventListener("input", filterCustomerOrders);
+      </script>
     `, req.session.user));
-  } catch (e) { next(e); }
+
+  } catch (e) {
+    next(e);
+  }
 });
+
 
 /* ADD FUNDS */
 
@@ -2650,68 +2814,208 @@ app.post("/admin/user/:id", requireLogin, requireAdmin, async (req, res, next) =
   }
 });
 
+
+
 /* ADMIN ORDERS */
 
 app.get("/admin/orders", requireLogin, requireAdmin, async (req, res, next) => {
   try {
     const r = await db(`
-      SELECT o.*,u.username FROM orders o
-      JOIN users u ON u.id=o.user_id ORDER BY o.id DESC LIMIT 500
+      SELECT o.*,u.username
+      FROM orders o
+      JOIN users u ON u.id=o.user_id
+      ORDER BY o.id DESC
+      LIMIT 500
     `);
 
-    const rows = r.rows.map(o => `
-      <tr>
-        <td>${esc(o.id)}</td>
-        <td>${esc(o.username)}</td>
-        <td>${esc(o.service_name || o.service_id)}</td>
-        <td>${esc(o.quantity)}</td>
-        <td>₹${money(o.charge)}</td>
-        <td>${esc(o.status)}</td>
-        <td>${esc(o.provider_order_id || "—")}</td>
-        <td>
-          <form method="POST" action="/admin/order/${esc(o.id)}">
-            <select name="status">
-              ${["Pending","Processing","Completed","Partial","Canceled","Failed"].map(s =>
-                `<option ${o.status===s?"selected":""}>${s}</option>`).join("")}
-            </select>
-            <button>Update</button>
-          </form>
-        </td>
-      </tr>
-    `).join("");
+    const rows = r.rows.map(o => {
+      let safeLink = "";
+
+      try {
+        const parsed = new URL(String(o.link || ""));
+        if (["http:", "https:"].includes(parsed.protocol)) {
+          safeLink = parsed.href;
+        }
+      } catch {}
+
+      const date = o.created_at
+        ? new Date(o.created_at).toLocaleString("en-IN", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit"
+          })
+        : "—";
+
+      return `
+        <tr class="admin-order-row"
+            data-status="${esc(String(o.status || "").toLowerCase())}">
+          <td>${esc(o.id)}</td>
+          <td>${esc(o.username)}</td>
+          <td>${date}</td>
+          <td>
+            ${safeLink
+              ? `<a href="${esc(safeLink)}" target="_blank" rel="noopener noreferrer">${esc(o.link)}</a>`
+              : "—"}
+          </td>
+          <td>₹${money(o.charge)}</td>
+          <td>${esc(o.start_count ?? "—")}</td>
+          <td>${esc(o.quantity)}</td>
+          <td>${esc(o.status)}</td>
+          <td>${esc(o.provider_order_id || "—")}</td>
+          <td>
+            <form method="POST" action="/admin/order/${esc(o.id)}">
+              <select name="status">
+                ${["Pending","Processing","In Progress","Completed","Partial","Canceled","Failed"].map(s =>
+                  `<option value="${s}" ${o.status===s?"selected":""}>${s}</option>`
+                ).join("")}
+              </select>
+              <button>Update</button>
+            </form>
+          </td>
+        </tr>
+      `;
+    }).join("");
 
     res.send(page("Admin Orders", `
+      <style>
+        .admin-order-tabs {
+          display:flex;
+          gap:7px;
+          overflow-x:auto;
+          padding:8px 0 14px;
+        }
+        .admin-order-tabs button {
+          white-space:nowrap;
+          padding:9px 13px;
+          font-size:12px;
+          background:#dceff1;
+          color:#31515b;
+        }
+        .admin-order-tabs button.active {
+          background:#16b5d0;
+          color:white;
+        }
+        .admin-order-table {
+          min-width:1100px;
+          font-size:12px;
+        }
+        .admin-order-table th {
+          background:#e8f5f3;
+        }
+        .admin-order-table td {
+          background:#f5fcfa;
+          vertical-align:middle;
+          overflow-wrap:anywhere;
+        }
+        .admin-order-table a {
+          color:#1679b9;
+          word-break:break-all;
+        }
+        .admin-order-table select {
+          min-width:120px;
+        }
+      </style>
+
       <div class="admin-heading">
-        <div><h1>Orders Management</h1>
-        <p>Review customer orders and update status</p></div>
+        <div>
+          <h1>Orders Management</h1>
+          <p>Customer Orders History</p>
+        </div>
       </div>
+
       <div class="card">
+        <div class="admin-order-tabs" id="adminOrderTabs">
+          <button class="active" data-filter="all">All</button>
+          <button data-filter="pending">Pending</button>
+          <button data-filter="in progress">In Progress</button>
+          <button data-filter="completed">Completed</button>
+          <button data-filter="partial">Partial</button>
+          <button data-filter="processing">Processing</button>
+          <button data-filter="canceled">Canceled</button>
+        </div>
+
+        <input
+          type="search"
+          id="adminOrderSearch"
+          placeholder="Search Order ID, username or link...">
+
         <div class="table-wrap">
-          <table>
-            <tr><th>ID</th><th>User</th><th>Service</th><th>Qty</th><th>Charge</th><th>Status</th><th>Provider ID</th><th>Update</th></tr>
-            ${rows || "<tr><td colspan='8'>No orders</td></tr>"}
+          <table class="admin-order-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>User</th>
+                <th>Date</th>
+                <th>Link</th>
+                <th>Charge</th>
+                <th>Start Count</th>
+                <th>Quantity</th>
+                <th>Status</th>
+                <th>Provider ID</th>
+                <th>Update</th>
+              </tr>
+            </thead>
+            <tbody id="adminOrderRows">
+              ${rows || "<tr><td colspan='10'>No orders</td></tr>"}
+            </tbody>
           </table>
         </div>
       </div>
+
+      <script>
+        let adminOrderFilter = "all";
+
+        const adminRows = document.querySelectorAll(
+          "#adminOrderRows .admin-order-row"
+        );
+
+        function filterAdminOrders() {
+          const search = document.getElementById(
+            "adminOrderSearch"
+          ).value.toLowerCase();
+
+          adminRows.forEach(row => {
+            const status = row.dataset.status;
+            const matchStatus =
+              adminOrderFilter === "all" ||
+              status === adminOrderFilter;
+
+            const matchSearch =
+              row.textContent.toLowerCase().includes(search);
+
+            row.style.display =
+              matchStatus && matchSearch ? "" : "none";
+          });
+        }
+
+        document.querySelectorAll(
+          "#adminOrderTabs button"
+        ).forEach(button => {
+          button.addEventListener("click", () => {
+            document.querySelectorAll(
+              "#adminOrderTabs button"
+            ).forEach(b => b.classList.remove("active"));
+
+            button.classList.add("active");
+            adminOrderFilter = button.dataset.filter;
+            filterAdminOrders();
+          });
+        });
+
+        document.getElementById(
+          "adminOrderSearch"
+        ).addEventListener("input", filterAdminOrders);
+      </script>
     `, req.session.user));
-  } catch (e) { next(e); }
+
+  } catch (e) {
+    next(e);
+  }
 });
 
-app.post("/admin/order/:id", requireLogin, requireAdmin, async (req, res, next) => {
-  try {
-    const id = Number(req.params.id);
-    const allowed = ["Pending","Processing","Completed","Partial","Canceled","Failed"];
-
-    if (!Number.isInteger(id) || !allowed.includes(req.body.status)) {
-      return res.status(400).send("Invalid order update");
-    }
-
-    await db("UPDATE orders SET status=$1 WHERE id=$2",
-      [req.body.status, id]);
-
-    res.redirect("/admin/orders");
-  } catch (e) { next(e); }
-});
 
 /* TRANSACTION HISTORY */
 
