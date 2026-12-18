@@ -249,6 +249,7 @@ await db(`
     ALTER TABLE services ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE;
     ALTER TABLE services ADD COLUMN IF NOT EXISTS service_group TEXT DEFAULT 'Other';
     ALTER TABLE services ADD COLUMN IF NOT EXISTS average_time TEXT DEFAULT '';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS admin_disabled BOOLEAN NOT NULL DEFAULT FALSE
     ALTER TABLE services ADD COLUMN IF NOT EXISTS admin_price_locked BOOLEAN NOT NULL DEFAULT FALSE
   `);
 
@@ -2246,8 +2247,13 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
     const list = await providerRequest({ action: "services" });
     if (!Array.isArray(list)) throw new Error("Invalid provider response");
 
-    await db("UPDATE services SET active=FALSE WHERE provider_source='socialadd'");
-
+    await db(`
+  UPDATE services
+  SET active=FALSE
+  WHERE provider_source='socialadd'
+  AND admin_disabled=FALSE
+`);
+    
     let imported = 0;
     let skipped = 0;
 
@@ -2302,7 +2308,12 @@ rate=CASE
 END,
 provider_rate=EXCLUDED.provider_rate,
 
-        min=EXCLUDED.min,max=EXCLUDED.max,active=TRUE`,
+        min=EXCLUDED.min,
+max=EXCLUDED.max,
+active=CASE
+  WHEN services.admin_disabled=TRUE THEN FALSE
+  ELSE TRUE
+END
         [providerId, providerType, name, group, description, average,
           sellingRate, providerRate, min, max]
       );
@@ -2527,10 +2538,14 @@ app.post("/admin/service/:id", requireLogin, requireAdmin, async (req, res, next
       const active = req.body.action === "enable";
 
       await db(
-        `UPDATE services SET active=$1 WHERE id=$2 AND category='Instagram'
-         AND service_group=ANY($3::text[])`,
-        [active, id, INSTAGRAM_GROUPS]
-      );
+  `UPDATE services
+   SET active=$1,
+       admin_disabled=$2
+   WHERE id=$3
+   AND category='Instagram'
+   AND service_group=ANY($4::text[])`,
+  [active, !active, id, INSTAGRAM_GROUPS]
+);
     }
 
     res.redirect("/admin/services");
