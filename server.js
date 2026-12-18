@@ -264,12 +264,13 @@ async function setupDatabase() {
     )
   `);
 
-  await db(`
+    await db(`
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS service_name TEXT;
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS provider_order_id TEXT;
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS start_count TEXT;
-ALTER TABLE orders ADD COLUMN IF NOT EXISTS remains TEXT
- ');
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS provider_order_id TEXT;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS start_count TEXT;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS remains TEXT
+  `);
+  
 
   await db(`
     CREATE TABLE IF NOT EXISTS payments(
