@@ -249,9 +249,9 @@ await db(`
     ALTER TABLE services ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE;
     ALTER TABLE services ADD COLUMN IF NOT EXISTS service_group TEXT DEFAULT 'Other';
     ALTER TABLE services ADD COLUMN IF NOT EXISTS average_time TEXT DEFAULT '';
-ALTER TABLE services ADD COLUMN IF NOT EXISTS admin_disabled BOOLEAN NOT NULL DEFAULT FALSE
-    ALTER TABLE services ADD COLUMN IF NOT EXISTS admin_price_locked BOOLEAN NOT NULL DEFAULT FALSE
-  `);
+    ALTER TABLE services ADD COLUMN IF NOT EXISTS admin_disabled BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE services ADD COLUMN IF NOT EXISTS admin_price_locked BOOLEAN NOT NULL DEFAULT FALSE;
+`);
 
   // Preserve existing manually customized selling prices.
   
