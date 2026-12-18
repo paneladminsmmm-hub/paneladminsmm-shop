@@ -239,15 +239,30 @@ async function setupDatabase() {
     )
   `);
 
-  await db(`
+
+  
+await db(`
     ALTER TABLE services ADD COLUMN IF NOT EXISTS provider_source TEXT DEFAULT 'socialadd';
     ALTER TABLE services ADD COLUMN IF NOT EXISTS provider_type TEXT DEFAULT 'Default';
     ALTER TABLE services ADD COLUMN IF NOT EXISTS provider_rate NUMERIC(14,6) DEFAULT 0;
     ALTER TABLE services ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';
     ALTER TABLE services ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE;
     ALTER TABLE services ADD COLUMN IF NOT EXISTS service_group TEXT DEFAULT 'Other';
-    ALTER TABLE services ADD COLUMN IF NOT EXISTS average_time TEXT DEFAULT ''
+    ALTER TABLE services ADD COLUMN IF NOT EXISTS average_time TEXT DEFAULT '';
+    ALTER TABLE services ADD COLUMN IF NOT EXISTS admin_price_locked BOOLEAN NOT NULL DEFAULT FALSE
   `);
+
+  // Preserve existing manually customized selling prices.
+  
+  await db(`
+    UPDATE services
+    SET admin_price_locked=TRUE
+    WHERE provider_source='socialadd'
+      AND provider_rate > 0
+      AND rate IS DISTINCT FROM ROUND(provider_rate * 1.70, 4)
+      AND admin_price_locked=FALSE
+  `);
+
 
   await db(`
     CREATE TABLE IF NOT EXISTS orders(
@@ -2279,7 +2294,14 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
         DO UPDATE SET provider_type=EXCLUDED.provider_type,name=EXCLUDED.name,
         category='Instagram',service_group=EXCLUDED.service_group,
         description=EXCLUDED.description,average_time=EXCLUDED.average_time,
-        rate=EXCLUDED.rate,provider_rate=EXCLUDED.provider_rate,
+        
+rate=CASE
+  WHEN services.admin_price_locked=TRUE
+  THEN services.rate
+  ELSE EXCLUDED.rate
+END,
+provider_rate=EXCLUDED.provider_rate,
+
         min=EXCLUDED.min,max=EXCLUDED.max,active=TRUE`,
         [providerId, providerType, name, group, description, average,
           sellingRate, providerRate, min, max]
@@ -2493,8 +2515,12 @@ app.post("/admin/service/:id", requireLogin, requireAdmin, async (req, res, next
       }
 
       await db(
-        `UPDATE services SET rate=$1 WHERE id=$2 AND category='Instagram'
-         AND service_group=ANY($3::text[])`,
+        
+`UPDATE services
+ SET rate=$1, admin_price_locked=TRUE
+ WHERE id=$2 AND category='Instagram'
+ AND service_group=ANY($3::text[])`,
+
         [rate, id, INSTAGRAM_GROUPS]
       );
     } else {
