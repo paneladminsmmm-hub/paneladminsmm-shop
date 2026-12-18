@@ -1395,22 +1395,23 @@ app.post("/order", requireLogin, async (req, res, next) => {
 
 app.get("/orders", requireLogin, async (req, res, next) => {
   try {
-    const r = await db(
-      const activeOrders = await db(
-  `SELECT * FROM orders
-   WHERE user_id=$1
-   AND provider_order_id IS NOT NULL
-   AND LOWER(status) IN ('pending','processing','in progress')`,
-  [req.session.user.id]
-);
+    const activeOrders = await db(
+      `SELECT * FROM orders
+       WHERE user_id=$1
+       AND provider_order_id IS NOT NULL
+       AND LOWER(status) IN ('pending','processing','in progress')`,
+      [req.session.user.id]
+    );
 
-for (const order of activeOrders.rows) {
-  try {
-    await syncProviderOrder(order);
-  } catch (e) {
-    console.error("Customer order sync error:", order.id, e.message);
-  }
-}
+    for (const order of activeOrders.rows) {
+      try {
+        await syncProviderOrder(order);
+      } catch (e) {
+        console.error("Customer order sync error:", order.id, e.message);
+      }
+    }
+
+    const r = await db(
       "SELECT * FROM orders WHERE user_id=$1 ORDER BY id DESC LIMIT 100",
       [req.session.user.id]
     );
@@ -2564,19 +2565,10 @@ app.post("/admin/refund/:id", requireLogin, requireAdmin, async (req, res, next)
 
 app.get("/admin/users", requireLogin, requireAdmin, async (req, res, next) => {
   try {
-        const activeOrders = await db(
-      `SELECT * FROM orders
-       WHERE provider_order_id IS NOT NULL
-       AND LOWER(status) IN ('pending','processing','in progress')`
-    );
-
-    for (const order of activeOrders.rows) {
-      try {
-        await syncProviderOrder(order);
-      } catch (e) {
-        console.error("Admin order sync error:", order.id, e.message);
-      }
-    }
+           const r = await db(`
+      SELECT id,username,email,balance,is_admin,created_at
+      FROM users ORDER BY id DESC LIMIT 500
+    `); 
     const r = await db(`
       SELECT id,username,email,balance,is_admin,created_at
       FROM users ORDER BY id DESC LIMIT 500
