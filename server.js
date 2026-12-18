@@ -269,7 +269,7 @@ async function setupDatabase() {
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS provider_order_id TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS start_count TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS remains TEXT
-  );
+ ');
 
   await db(`
     CREATE TABLE IF NOT EXISTS payments(
