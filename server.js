@@ -266,8 +266,10 @@ async function setupDatabase() {
 
   await db(`
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS service_name TEXT;
-    ALTER TABLE orders ADD COLUMN IF NOT EXISTS provider_order_id TEXT
-  `);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS provider_order_id TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS start_count TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS remains TEXT
+  );
 
   await db(`
     CREATE TABLE IF NOT EXISTS payments(
@@ -780,6 +782,33 @@ async function providerRequest(params) {
   }
 
   return data;
+}
+
+async function syncProviderOrder(order) {
+  if (!order.provider_order_id) return;
+
+  const data = await providerRequest({
+    action: "status",
+    order: String(order.provider_order_id)
+  });
+
+  if (!data.status) {
+    throw new Error("Provider status missing");
+  }
+
+  await db(
+    `UPDATE orders
+     SET status=$1,
+         start_count=$2,
+         remains=$3
+     WHERE id=$4`,
+    [
+      String(data.status),
+      data.start_count ?? null,
+      data.remains ?? null,
+      order.id
+    ]
+  );
 }
 
 /* HOME */
