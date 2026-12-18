@@ -2569,10 +2569,7 @@ app.get("/admin/users", requireLogin, requireAdmin, async (req, res, next) => {
       SELECT id,username,email,balance,is_admin,created_at
       FROM users ORDER BY id DESC LIMIT 500
     `); 
-    const r = await db(`
-      SELECT id,username,email,balance,is_admin,created_at
-      FROM users ORDER BY id DESC LIMIT 500
-    `);
+
 
     const rows = r.rows.map(u => `
       <tr>
