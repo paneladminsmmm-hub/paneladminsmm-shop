@@ -2943,8 +2943,9 @@ app.get("/admin/orders", requireLogin, requireAdmin, async (req, res, next) => {
         <tr class="admin-order-row"
             data-status="${esc(String(o.status || "").toLowerCase())}">
           <td>${esc(o.id)}</td>
-          <td>${esc(o.username)}</td>
-          <td>${date}</td>
+<td>${esc(o.username)}</td>
+<td>${esc(o.service_name || "Service")}</td>
+<td>${date}</td>
           <td>
             ${safeLink
               ? `<a href="${esc(safeLink)}" target="_blank" rel="noopener noreferrer">${esc(o.link)}</a>`
@@ -3037,9 +3038,10 @@ app.get("/admin/orders", requireLogin, requireAdmin, async (req, res, next) => {
             <thead>
               <tr>
                 <th>ID</th>
-                <th>User</th>
-                <th>Date</th>
-                <th>Link</th>
+<th>User</th>
+<th>Service</th>
+<th>Date</th>
+<th>Link</th>
                 <th>Charge</th>
                 <th>Start Count</th>
                 <th>Quantity</th>
@@ -3049,7 +3051,7 @@ app.get("/admin/orders", requireLogin, requireAdmin, async (req, res, next) => {
               </tr>
             </thead>
             <tbody id="adminOrderRows">
-              ${rows || "<tr><td colspan='10'>No orders</td></tr>"}
+              ${rows || "<tr><td colspan='11'>No orders</td></tr>"}
             </tbody>
           </table>
         </div>
@@ -3105,6 +3107,52 @@ app.get("/admin/orders", requireLogin, requireAdmin, async (req, res, next) => {
     next(e);
   }
 });
+
+
+/* ADMIN MANUAL ORDER STATUS UPDATE */
+
+app.post("/admin/order/:id", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const status = String(req.body.status || "").trim();
+
+    const allowedStatuses = [
+      "Pending",
+      "Processing",
+      "In Progress",
+      "Completed",
+      "Partial",
+      "Canceled",
+      "Failed"
+    ];
+
+    if (!Number.isInteger(id) || id < 1) {
+      return res.status(400).send("Invalid order ID");
+    }
+
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).send("Invalid order status");
+    }
+
+    const result = await db(
+      `UPDATE orders
+       SET status=$1
+       WHERE id=$2
+       RETURNING id`,
+      [status, id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).send("Order not found");
+    }
+
+    res.redirect("/admin/orders");
+
+  } catch (e) {
+    next(e);
+  }
+});
+
 
 
 /* TRANSACTION HISTORY */
