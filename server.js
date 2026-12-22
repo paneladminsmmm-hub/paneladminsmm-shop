@@ -51,7 +51,7 @@ const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "admin";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 
 const PROVIDER_URL = String(
-  process.env.SOCIALADD_API_URL || "https://socialadd.in/api/v2"
+  process.env.SOCIALADD_API_URL || "https://rainoshksmm.shop/api/v2"
 ).trim();
 
 const PROVIDER_KEY = String(process.env.SOCIALADD_API_KEY || "").trim();
@@ -1172,15 +1172,16 @@ const stats = wallet.rows[0] || {
   panel_orders: 0
 };
     const result = await db(
-      `SELECT * FROM services WHERE active=TRUE AND category='Instagram'
-       AND service_group=ANY($1::text[]) ORDER BY service_group,id`,
-      [INSTAGRAM_GROUPS]
-    );
+  `SELECT * FROM services
+   WHERE active=TRUE
+   ORDER BY category, service_group, id`
+);
 
-    const services = result.rows;
-    const categories = INSTAGRAM_GROUPS.filter(g =>
-      services.some(s => s.service_group === g)
-    );
+const services = result.rows;
+
+const categories = [
+  ...new Set(services.map(s => s.service_group || s.category))
+].filter(Boolean);
 
     const payload = services.map(s => ({
       id: s.id, providerId: String(s.provider_id || ""),
@@ -1323,7 +1324,7 @@ app.get("/service-list", requireLogin, async (req, res, next) => {
   try {
     const r = await db(
       `SELECT id,name,service_group,description,average_time,rate,min,max
-       FROM services WHERE active=TRUE AND category='Instagram'
+       FROM services WHERE active=TRUE
        ORDER BY service_group,id`
     );
 
@@ -1366,19 +1367,28 @@ app.post("/order", requireLogin, async (req, res, next) => {
     }
 
     const sr = await client.query(
-      `SELECT * FROM services WHERE id=$1 AND active=TRUE
-       AND category='Instagram' AND service_group=ANY($2::text[]) FOR UPDATE`,
-      [req.body.service_id, INSTAGRAM_GROUPS]
-    );
+  `SELECT * FROM services
+   WHERE id=$1 AND active=TRUE
+   FOR UPDATE`,
+  [req.body.service_id]
+);
 
-    const service = sr.rows[0];
-    if (!service) throw new Error("Instagram service not found");
+const service = sr.rows[0];
 
-    if (service.provider_source === "socialadd" &&
-        (await setting("provider_enabled") !== "true" || !PROVIDER_KEY || !service.provider_id)) {
-      throw new Error("Provider API is disabled or service configuration missing");
-    }
+if (!service) {
+  throw new Error("Service not found");
+}
 
+if (
+  service.provider_source === "jaimil" &&
+  (
+    await setting("provider_enabled") !== "true" ||
+    !PROVIDER_KEY ||
+    !service.provider_id
+  )
+) {
+  throw new Error("JAIMIL provider is disabled or service configuration missing");
+}
     const quantity = Number(req.body.quantity);
     const link = String(req.body.link || "").trim();
 
@@ -1410,8 +1420,9 @@ app.post("/order", requireLogin, async (req, res, next) => {
     orderId = or.rows[0].id;
     await client.query("COMMIT");
 
-    if (service.provider_source === "socialadd") {
-      try {
+
+ if (service.provider_source === "jaimil") {
+    try {
         const data = await providerRequest({
           action: "add", service: String(service.provider_id),
           link, quantity: String(quantity)
@@ -2283,7 +2294,7 @@ app.post("/admin/provider-test", requireLogin, requireAdmin, async (req, res) =>
   }
 });
 
-/* IMPORT INSTAGRAM SERVICES */
+/* IMPORT ALL JAIMIL SERVICES */
 
 app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
   try {
@@ -2292,62 +2303,71 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
     }
 
     const list = await providerRequest({ action: "services" });
-    if (!Array.isArray(list)) throw new Error("Invalid provider response");
 
+    if (!Array.isArray(list)) {
+      throw new Error("Invalid provider service list");
+    }
+
+    // Disable previous SocialAdd services, but keep old orders and records.
     await db(`
-  UPDATE services
-  SET active=FALSE
-  WHERE provider_source='socialadd'
-  AND admin_disabled=FALSE
-`);
-    
+      UPDATE services
+      SET active=FALSE
+      WHERE provider_source='socialadd'
+      AND admin_disabled=FALSE
+    `);
+
     let imported = 0;
     let skipped = 0;
 
     for (const item of list) {
       const providerId = String(item.service || "").trim();
       const name = String(item.name || "").trim();
-      const rawCategory = String(item.category || "").trim();
+      const category = String(item.category || "Other").trim().slice(0, 100);
+      const providerType = String(item.type || "Default").trim().slice(0, 100);
 
-      if (!providerId || !name || !isInstagramService(name, rawCategory)) {
-        skipped++;
-        continue;
-      }
-
-      const group = getInstagramGroup(name, rawCategory);
-      if (!group || !INSTAGRAM_GROUPS.includes(group)) {
-        skipped++;
-        continue;
-      }
-
-      const providerRate = Number(item.rate || 0);
+      const providerRate = Number(item.rate);
       const min = Number(item.min || 1);
       const max = Number(item.max || 1000000);
 
-      if (!Number.isFinite(providerRate) || providerRate <= 0 ||
-          !Number.isInteger(min) || !Number.isInteger(max) ||
-          min < 1 || max < min) {
+      if (
+        !providerId ||
+        !name ||
+        !Number.isFinite(providerRate) ||
+        providerRate <= 0 ||
+        !Number.isInteger(min) ||
+        !Number.isInteger(max) ||
+        min < 1 ||
+        max < min
+      ) {
         skipped++;
         continue;
       }
 
-      const sellingRate = providerRate * 1.70;
-      const average = String(item.average_time || item.avg_time ||
-        item.averageTime || item.time || "").slice(0, 200);
-      const description = String(item.description || "").slice(0, 5000);
-      const providerType = String(item.type || "Default").slice(0, 100);
+      const sellingRate = Math.round(providerRate * 1.70 * 10000) / 10000;
 
-            await db(
+      const average = String(
+        item.average_time || item.avg_time || item.time || ""
+      ).slice(0, 200);
+
+      const description = String(item.description || "").slice(0, 5000);
+
+      await db(
         `INSERT INTO services(
-          provider_id,provider_source,provider_type,name,category,service_group,
-          description,average_time,rate,provider_rate,min,max,active
+          provider_id, provider_source, provider_type,
+          name, category, service_group,
+          description, average_time,
+          rate, provider_rate, min, max, active
         )
-        VALUES($1,'socialadd',$2,$3,'Instagram',$4,$5,$6,$7,$8,$9,$10,TRUE)
-        ON CONFLICT(provider_source,provider_id) WHERE provider_id IS NOT NULL
+        VALUES(
+          $1, 'jaimil', $2, $3, $4, $4,
+          $5, $6, $7, $8, $9, $10, TRUE
+        )
+        ON CONFLICT(provider_source,provider_id)
+        WHERE provider_id IS NOT NULL
         DO UPDATE SET
           provider_type=EXCLUDED.provider_type,
           name=EXCLUDED.name,
-          category='Instagram',
+          category=EXCLUDED.category,
           service_group=EXCLUDED.service_group,
           description=EXCLUDED.description,
           average_time=EXCLUDED.average_time,
@@ -2363,18 +2383,33 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
             WHEN services.admin_disabled=TRUE THEN FALSE
             ELSE TRUE
           END`,
-        [providerId, providerType, name, group, description, average,
-          sellingRate, providerRate, min, max]
+        [
+          providerId,
+          providerType,
+          name,
+          category,
+          description,
+          average,
+          sellingRate,
+          providerRate,
+          min,
+          max
+        ]
       );
 
       imported++;
     }
 
-    res.send(page("Admin Services", message(
-      `Imported or updated: ${imported}. Skipped: ${skipped}.`
-    ), req.session.user));
+    res.send(page(
+      "Admin Services",
+      message(`JAIMIL imported/updated: ${imported}. Skipped: ${skipped}.`),
+      req.session.user
+    ));
+
   } catch (e) {
-    res.status(500).send(page("Admin Services", message(e.message), req.session.user));
+    res.status(500).send(
+      page("Admin Services", message(e.message), req.session.user)
+    );
   }
 });
 
@@ -2383,10 +2418,9 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
 app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) => {
   try {
     const r = await db(
-      `SELECT * FROM services WHERE category='Instagram'
-       AND service_group=ANY($1::text[]) ORDER BY id DESC LIMIT 1000`,
-      [INSTAGRAM_GROUPS]
-    );
+  `SELECT * FROM services
+   ORDER BY id DESC LIMIT 1000`
+);
 
     const rows = r.rows.map(s => `
       <tr>
