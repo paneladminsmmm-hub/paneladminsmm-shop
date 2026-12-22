@@ -2308,13 +2308,7 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
       throw new Error("Invalid provider service list");
     }
 
-    // Disable previous SocialAdd services, but keep old orders and records.
-    await db(`
-      UPDATE services
-      SET active=FALSE
-      WHERE provider_source='socialadd'
-      AND admin_disabled=FALSE
-    `);
+    // Keep existing service status during provider import.
 
     let imported = 0;
     let skipped = 0;
@@ -2620,14 +2614,12 @@ app.post("/admin/service/:id", requireLogin, requireAdmin, async (req, res, next
     } else {
       const active = req.body.action === "enable";
 
-      await db(
+await db(
   `UPDATE services
    SET active=$1,
        admin_disabled=$2
-   WHERE id=$3
-   AND category='Instagram'
-   AND service_group=ANY($4::text[])`,
-  [active, !active, id, INSTAGRAM_GROUPS]
+   WHERE id=$3`,
+  [active, !active, id]
 );
     }
 
