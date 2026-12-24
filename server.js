@@ -1247,25 +1247,30 @@ const stats = wallet.rows[0] || {
   total_spent: 0,
   panel_orders: 0
 };
-    const result = await db(
-  `SELECT * FROM services
-   WHERE active=TRUE
-   ORDER BY category, service_group, id`
-);
+
+    const result = await db(`
+  SELECT * FROM services
+  WHERE active=TRUE
+  ORDER BY category, id
+`);
 
 const services = result.rows;
 
 const categories = [
-  ...new Set(services.map(s => s.service_group || s.category))
-].filter(Boolean);
+  ...new Set(services.map(s => s.category).filter(Boolean))
+];
 
-    const payload = services.map(s => ({
-      id: s.id, providerId: String(s.provider_id || ""),
-      name: s.name, group: s.service_group,
-      description: s.description || "",
-      averageTime: s.average_time || "",
-      rate: Number(s.rate), min: Number(s.min), max: Number(s.max)
-    }));
+const payload = services.map(s => ({
+  id: s.id,
+  providerId: String(s.provider_id || ""),
+  name: s.name,
+  category: s.category || "Other",
+  description: s.description || "",
+  averageTime: s.average_time || "",
+  rate: Number(s.rate),
+  min: Number(s.min),
+  max: Number(s.max)
+}));
 
       const safePayload = JSON.stringify(payload).replace(/</g, "\\u003c");
 
@@ -1365,33 +1370,288 @@ res.send(page("New Order", `
           function info(){
             current=SERVICES.find(s=>String(s.id)===sel.value)||null;
             if(!current){
-              desc.textContent='Select a service.';
-              avg.textContent='—';lim.textContent='';
-              qty.removeAttribute('min');qty.removeAttribute('max');
-              charge.textContent='₹0.00';return;
-            }
-            desc.textContent=current.description||'No description';
-            avg.textContent=current.averageTime||'Not provided';
-            qty.min=current.min;qty.max=current.max;
-            lim.textContent='Minimum: '+current.min+' | Maximum: '+current.max;
-            calc();
-          }
+/* CUSTOMER SERVICES / NEW ORDER */
 
-          function calc(){
-            const n=Number(qty.value||0);
-            charge.textContent='₹'+(current&&n>0?current.rate*n/1000:0).toFixed(2);
-          }
+app.get("/services", requireLogin, async (req, res, next) => {
+  try {
+    const enabled = await setting("services_enabled");
 
-          cat.addEventListener('change',fill);
-          search.addEventListener('input',fill);
-          sel.addEventListener('change',info);
-          qty.addEventListener('input',calc);
-          fill();
-        </script>
-        ` : "<p>Services are temporarily disabled.</p>"}
+    const wallet = await db(
+      "SELECT balance FROM users WHERE id=$1",
+      [req.session.user.id]
+    );
+
+    const balance = Number(wallet.rows[0]?.balance || 0);
+
+    const result = await db(`
+      SELECT * FROM services
+      WHERE active=TRUE
+      ORDER BY category, id
+    `);
+
+    const services = result.rows;
+
+    const categories = [
+      ...new Set(services.map(s => s.category).filter(Boolean))
+    ];
+
+    const payload = services.map(s => ({
+      id: s.id,
+      providerId: String(s.provider_id || ""),
+      name: s.name,
+      category: s.category || "Other",
+      description: s.description || "",
+      averageTime: s.average_time || "",
+      rate: Number(s.rate),
+      min: Number(s.min),
+      max: Number(s.max)
+    }));
+
+    const safePayload = JSON.stringify(payload).replace(/</g, "\\u003c");
+
+    res.send(page("New Order", `
+      <style>
+        .video-order-wrap {
+          max-width: 650px;
+          margin: 12px auto;
+        }
+
+        .video-balance {
+          display:flex;
+          align-items:center;
+          gap:15px;
+          background:linear-gradient(110deg,#009b70,#35d5a1);
+          color:white;
+          padding:15px 20px;
+          border-radius:17px;
+          margin-bottom:15px;
+          box-shadow:0 5px 15px #008b6b25;
+        }
+
+        .video-balance-icon {
+          width:55px;
+          height:55px;
+          border-radius:50%;
+          background:white;
+          color:#009b70;
+          display:flex;
+          align-items:center;
+          justify-content:center;
+          font-size:27px;
+        }
+
+        .video-balance strong {
+          font-size:23px;
+          display:block;
+        }
+
+        .video-balance small {
+          font-size:12px;
+        }
+
+        .video-order-card {
+          background:white;
+          border-radius:17px;
+          padding:17px;
+          box-shadow:0 5px 20px #29205c12;
+        }
+
+        .video-order-card label {
+          color:#746b91;
+          font-size:13px;
+          margin-top:15px;
+        }
+
+        .video-order-card select,
+        .video-order-card input {
+          background:#f5efff;
+          border:1px solid #e8defb;
+          border-radius:9px;
+          padding:13px;
+          color:#44365e;
+        }
+
+        .video-order-card .video-info {
+          background:#f5efff;
+          border-radius:9px;
+          padding:13px;
+          color:#55456f;
+          font-size:13px;
+          line-height:1.6;
+          overflow-wrap:anywhere;
+        }
+
+        .video-order-card button {
+          width:100%;
+          background:#6510ee;
+          border-radius:9px;
+          padding:14px;
+          margin-top:18px;
+          font-size:15px;
+        }
+
+        .video-order-card h2 {
+          color:#6510ee;
+          margin:8px 0;
+        }
+      </style>
+
+      <div class="video-order-wrap">
+
+        <div class="video-balance">
+          <div class="video-balance-icon">₹</div>
+          <div>
+            <strong>₹${money(balance)}</strong>
+            <small>Total Balance</small>
+          </div>
+        </div>
+
+        <div class="video-order-card">
+
+          <h2 style="margin-top:5px">New Order</h2>
+
+          ${enabled === "true" ? `
+          <form method="POST" action="/order" id="orderForm">
+
+            <label>Category</label>
+            <select id="categorySelect" required>
+              <option value="">Select Category</option>
+              ${categories.map(c =>
+                `<option value="${esc(c)}">${esc(c)}</option>`
+              ).join("")}
+            </select>
+
+            <label>Services</label>
+            <select name="service_id" id="serviceSelect" required disabled>
+              <option value="">Select Category First</option>
+            </select>
+
+            <label>Description</label>
+            <div class="video-info" id="serviceDescription">
+              Select a service.
+            </div>
+
+            <label>Average time</label>
+            <div class="video-info" id="averageTime">—</div>
+
+            <label>Link</label>
+            <input
+              name="link"
+              required
+              maxlength="2000"
+              placeholder="Enter your link"
+            >
+
+            <label>Quantity</label>
+            <input
+              name="quantity"
+              id="quantity"
+              type="number"
+              min="1"
+              required
+              placeholder="Enter quantity"
+            >
+
+            <div class="video-info" id="quantityLimit">
+              Min: — | Max: —
+            </div>
+
+            <label>Charge</label>
+            <h2 id="charge">₹0.00</h2>
+
+            <button type="submit">New Order</button>
+
+          </form>
+          ` : "<p>Services are temporarily disabled.</p>"}
+
+        </div>
       </div>
+
+      <script>
+        const SERVICES = ${safePayload};
+
+        const cat = document.getElementById("categorySelect");
+        const sel = document.getElementById("serviceSelect");
+        const qty = document.getElementById("quantity");
+        const desc = document.getElementById("serviceDescription");
+        const avg = document.getElementById("averageTime");
+        const lim = document.getElementById("quantityLimit");
+        const charge = document.getElementById("charge");
+
+        let current = null;
+
+        function fillServices() {
+          const list = SERVICES.filter(s =>
+            !cat.value || s.category === cat.value
+          );
+
+          sel.innerHTML =
+            '<option value="">Select Service</option>' +
+            list.map(s =>
+              '<option value="' + s.id + '">' +
+              s.providerId + ' - ' + s.name +
+              '</option>'
+            ).join("");
+
+          sel.disabled = list.length === 0;
+
+          current = null;
+          showInfo();
+        }
+
+        function showInfo() {
+          current = SERVICES.find(
+            s => String(s.id) === sel.value
+          ) || null;
+
+          if (!current) {
+            desc.textContent = "Select a service.";
+            avg.textContent = "—";
+            lim.textContent = "Min: — | Max: —";
+            qty.removeAttribute("min");
+            qty.removeAttribute("max");
+            charge.textContent = "₹0.00";
+            return;
+          }
+
+          desc.textContent =
+            current.description || "No description available";
+
+          avg.textContent =
+            current.averageTime || "Not provided";
+
+          qty.min = current.min;
+          qty.max = current.max;
+
+          lim.textContent =
+            "Min: " + current.min +
+            " | Max: " + current.max;
+
+          calculateCharge();
+        }
+
+        function calculateCharge() {
+          const n = Number(qty.value || 0);
+
+          const total = current && n > 0
+            ? current.rate * n / 1000
+            : 0;
+
+          charge.textContent = "₹" + total.toFixed(2);
+        }
+
+        cat.addEventListener("change", fillServices);
+        sel.addEventListener("change", showInfo);
+        qty.addEventListener("input", calculateCharge);
+
+        fillServices();
+      </script>
+
     `, req.session.user));
-  } catch (e) { next(e); }
+
+  } catch (e) {
+    next(e);
+  }
 });
 
 /* SERVICES LIST */
