@@ -1307,69 +1307,7 @@ res.send(page("New Order", `
       <div class="dashboard-stat">
         <div class="dashboard-icon">₹</div>
         <div class="dashboard-stat-info">
-          <h2>₹${money(stats.balance)}</h2>
-          <p>Total Balance</p>
-        </div>
-      </div>
-    </div>
-  </div>
 
-  <div class="card">
-
-        <h2 style="margin-top:22px">Instagram New Order</h2>
-        ${enabled === "true" ? `
-        <form method="POST" action="/order" id="orderForm">
-          <label>Search Instagram Services</label>
-          <input type="search" id="serviceSearch" placeholder="Search service...">
-          <label>Instagram Category</label>
-          <select id="categorySelect" required>
-            <option value="">Select Category</option>
-            ${categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
-          </select>
-          <label>Service</label>
-          <select name="service_id" id="serviceSelect" required disabled>
-            <option value="">Select Category First</option>
-          </select>
-          <label>Description</label>
-          <div class="notice" id="serviceDescription">Select a service.</div>
-          <label>Average Time</label>
-          <div class="notice" id="averageTime">—</div>
-          <label>Instagram Link</label>
-          <input name="link" required maxlength="2000" placeholder="Paste Instagram post/profile link">
-          <label>Quantity</label>
-          <input name="quantity" id="quantity" type="number" min="1" required>
-          <div class="muted" id="quantityLimit"></div>
-          <label>Charge</label>
-          <h2 id="charge">₹0.00</h2>
-          <button style="width:100%">Submit Order</button>
-        </form>
-        <script>
-          const SERVICES=${safePayload};
-          const cat=document.getElementById('categorySelect');
-          const sel=document.getElementById('serviceSelect');
-          const search=document.getElementById('serviceSearch');
-          const qty=document.getElementById('quantity');
-          const desc=document.getElementById('serviceDescription');
-          const avg=document.getElementById('averageTime');
-          const lim=document.getElementById('quantityLimit');
-          const charge=document.getElementById('charge');
-          let current=null;
-
-          function fill(){
-            const list=SERVICES.filter(s=>
-              (!cat.value||s.group===cat.value) &&
-              (!search.value||(s.name+' '+s.providerId).toLowerCase().includes(search.value.toLowerCase()))
-            );
-            sel.innerHTML='<option value="">Select Service</option>'+
-              list.map(s=>'<option value="'+s.id+'">'+
-              s.providerId+' - '+s.name+' — ₹'+s.rate.toFixed(2)+'/1K</option>').join('');
-            sel.disabled=!list.length;
-            current=null;info();
-          }
-
-          function info(){
-            current=SERVICES.find(s=>String(s.id)===sel.value)||null;
-            if(!current){
 /* CUSTOMER SERVICES / NEW ORDER */
 
 app.get("/services", requireLogin, async (req, res, next) => {
