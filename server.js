@@ -2451,6 +2451,66 @@ app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) =>
         <h2>Add Manual Service</h2>
         <p class="muted">अपनी खुद की Instagram service यहाँ जोड़ें। यह SocialAdd API से अलग रहेगी।</p>
 
+/* ADMIN SERVICES */
+
+app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const r = await db(
+      `SELECT * FROM services ORDER BY id DESC LIMIT 1000`
+    );
+
+    const rows = r.rows.map(s => `
+      <tr>
+        <td>${esc(s.id)}</td>
+        <td>${esc(s.service_group)}</td>
+        <td>${s.provider_source === "manual" ? "Manual" : esc(s.provider_id)}</td>
+        <td>${esc(s.name)}</td>
+        <td>${esc(s.min)}–${esc(s.max)}</td>
+        <td>₹${money(s.provider_rate)}</td>
+        <td>₹${money(s.rate)}</td>
+        <td>${s.active ? '<span class="badge">Active</span>' : '<span class="badge failed">Disabled</span>'}</td>
+
+        <td>
+          <form method="POST" action="/admin/service/${esc(s.id)}">
+            <input name="rate" type="number" step=".0001" min="0"
+              value="${esc(s.rate)}" required>
+
+            <button name="action" value="save">Save Price</button>
+
+            <button name="action" value="${s.active ? "disable" : "enable"}">
+              ${s.active ? "Disable" : "Enable"}
+            </button>
+          </form>
+
+          <a href="/admin/service/${esc(s.id)}/edit">
+            <button type="button">Edit Service</button>
+          </a>
+
+          <form method="POST"
+            action="/admin/service/${esc(s.id)}/delete"
+            onsubmit="return confirm('Are you sure you want to delete this service?')">
+
+            <button type="submit"
+              style="background:#dc2626;color:white">
+              Delete Service
+            </button>
+          </form>
+        </td>
+      </tr>
+    `).join("");
+
+    res.send(page("Admin Services", `
+      <div class="admin-heading">
+        <div>
+          <h1>Services Management</h1>
+          <p>Manage Instagram services and selling prices</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Add Manual Service</h2>
+        <p class="muted">अपनी खुद की Instagram service यहाँ जोड़ें। यह SocialAdd API से अलग रहेगी।</p>
+
         <form method="POST" action="/admin/services/add">
           <label>Instagram Category</label>
           <select name="service_group" required>
@@ -2511,7 +2571,7 @@ app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) =>
                 <th>Provider Rate</th>
                 <th>Selling Rate / 1K</th>
                 <th>Status</th>
-                <th>Manage Price</th>
+                <th>Manage Service</th>
               </tr>
             </thead>
             <tbody id="serviceRows">${rows}</tbody>
@@ -2533,7 +2593,259 @@ app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) =>
   }
 });
 
+
 /* ADD MANUAL SERVICE */
+
+app.post("/admin/services/add", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const group = String(req.body.service_group || "").trim();
+    const name = String(req.body.name || "").trim();
+    const description = String(req.body.description || "").trim();
+    const averageTime = String(req.body.average_time || "").trim();
+    const rate = Number(req.body.rate);
+    const min = Number(req.body.min);
+    const max = Number(req.body.max);
+
+    if (!INSTAGRAM_GROUPS.includes(group)) {
+      throw new Error("Select a valid Instagram category");
+    }
+
+    if (!name || name.length > 200) {
+      throw new Error("Enter a valid service name");
+    }
+
+    if (description.length > 5000 || averageTime.length > 200) {
+      throw new Error("Description or average time is too long");
+    }
+
+    if (!Number.isFinite(rate) || rate <= 0) {
+      throw new Error("Enter a valid selling rate");
+    }
+
+    if (!Number.isInteger(min) || !Number.isInteger(max) ||
+        min < 1 || max < min || max > 100000000) {
+      throw new Error("Enter valid minimum and maximum quantities");
+    }
+
+    await db(
+      `INSERT INTO services(
+        provider_id,provider_source,provider_type,name,category,
+        service_group,description,average_time,rate,provider_rate,
+        min,max,active
+      )
+      VALUES(0,'manual','Manual',$1,'Instagram',$2,$3,$4,$5,0,$6,$7,TRUE)`,
+      [name, group, description, averageTime, rate, min, max]
+    );
+
+    res.redirect("/admin/services");
+  } catch (e) {
+    res.status(400).send(
+      page("Add Manual Service", message(e.message), req.session.user)
+    );
+  }
+});
+
+
+/* UPDATE SERVICE PRICE / STATUS */
+
+app.post("/admin/service/:id", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id < 1) {
+      return res.status(400).send("Invalid service ID");
+    }
+
+    if (req.body.action === "save") {
+      const rate = Number(req.body.rate);
+
+      if (!Number.isFinite(rate) || rate <= 0) {
+        return res.status(400).send("Invalid price");
+      }
+
+      await db(
+        `UPDATE services
+         SET rate=$1, admin_price_locked=TRUE
+         WHERE id=$2 AND category='Instagram'
+         AND service_group=ANY($3::text[])`,
+        [rate, id, INSTAGRAM_GROUPS]
+      );
+    } else {
+      const active = req.body.action === "enable";
+
+      await db(
+        `UPDATE services
+         SET active=$1, admin_disabled=$2
+         WHERE id=$3`,
+        [active, !active, id]
+      );
+    }
+
+    res.redirect("/admin/services");
+  } catch (e) {
+    next(e);
+  }
+});
+
+
+/* EDIT SERVICE PAGE */
+
+app.get("/admin/service/:id/edit", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id < 1) {
+      return res.status(400).send("Invalid service ID");
+    }
+
+    const r = await db(
+      `SELECT * FROM services WHERE id=$1`,
+      [id]
+    );
+
+    if (!r.rows.length) {
+      return res.status(404).send("Service not found");
+    }
+
+    const s = r.rows[0];
+
+    const groups = [...new Set([
+      s.service_group,
+      ...INSTAGRAM_GROUPS
+    ])];
+
+    res.send(page("Edit Service", `
+      <div class="card">
+        <h1>Edit Service #${esc(s.id)}</h1>
+
+        <form method="POST" action="/admin/service/${esc(s.id)}/edit">
+
+          <label>Service Category</label>
+          <select name="service_group" required>
+            ${groups.map(g =>
+              `<option value="${esc(g)}" ${g === s.service_group ? "selected" : ""}>${esc(g)}</option>`
+            ).join("")}
+          </select>
+
+          <label>Service Name</label>
+          <input name="name" value="${esc(s.name)}"
+            maxlength="200" required>
+
+          <label>Description</label>
+          <textarea name="description" maxlength="5000">${esc(s.description || "")}</textarea>
+
+          <label>Average Time</label>
+          <input name="average_time"
+            value="${esc(s.average_time || "")}" maxlength="200">
+
+          <label>Selling Rate per 1K (₹)</label>
+          <input name="rate" type="number" min="0.0001"
+            step="0.0001" value="${esc(s.rate)}" required>
+
+          <label>Minimum Quantity</label>
+          <input name="min" type="number" min="1"
+            value="${esc(s.min)}" required>
+
+          <label>Maximum Quantity</label>
+          <input name="max" type="number" min="1"
+            value="${esc(s.max)}" required>
+
+          <button type="submit" style="width:100%;margin-top:12px">
+            Save Changes
+          </button>
+        </form>
+
+        <p><a href="/admin/services">Back to Services</a></p>
+      </div>
+    `, req.session.user));
+
+  } catch (e) {
+    next(e);
+  }
+});
+
+
+/* SAVE EDITED SERVICE */
+
+app.post("/admin/service/:id/edit", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+
+    const name = String(req.body.name || "").trim();
+    const group = String(req.body.service_group || "").trim();
+    const description = String(req.body.description || "").trim();
+    const averageTime = String(req.body.average_time || "").trim();
+    const rate = Number(req.body.rate);
+    const min = Number(req.body.min);
+    const max = Number(req.body.max);
+
+    if (!Number.isInteger(id) || id < 1) {
+      return res.status(400).send("Invalid service ID");
+    }
+
+    if (!name || name.length > 200 || !group) {
+      return res.status(400).send("Invalid service name or category");
+    }
+
+    if (description.length > 5000 || averageTime.length > 200) {
+      return res.status(400).send("Description or average time is too long");
+    }
+
+    if (!Number.isFinite(rate) || rate <= 0) {
+      return res.status(400).send("Invalid selling rate");
+    }
+
+    if (!Number.isInteger(min) || !Number.isInteger(max) ||
+        min < 1 || max < min || max > 100000000) {
+      return res.status(400).send("Invalid service limits");
+    }
+
+    await db(
+      `UPDATE services
+       SET name=$1,
+           service_group=$2,
+           description=$3,
+           average_time=$4,
+           rate=$5,
+           admin_price_locked=TRUE,
+           min=$6,
+           max=$7
+       WHERE id=$8`,
+      [name, group, description, averageTime, rate, min, max, id]
+    );
+
+    res.redirect("/admin/services");
+
+  } catch (e) {
+    next(e);
+  }
+});
+
+
+/* DELETE SERVICE */
+
+app.post("/admin/service/:id/delete", requireLogin, requireAdmin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id < 1) {
+      return res.status(400).send("Invalid service ID");
+    }
+
+    await db(
+      `DELETE FROM services WHERE id=$1`,
+      [id]
+    );
+
+    res.redirect("/admin/services");
+
+  } catch (e) {
+    next(e);
+  }
+});
+
+
+/* ADMIN PAYMENTS */
 
 app.post("/admin/services/add", requireLogin, requireAdmin, async (req, res, next) => {
   try {
