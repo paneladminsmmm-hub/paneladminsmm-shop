@@ -2603,13 +2603,13 @@ app.post("/admin/services/add", requireLogin, requireAdmin, async (req, res, nex
       throw new Error("Enter valid minimum and maximum quantities");
     }
 
-    await db(
+        await db(
       `INSERT INTO services(
         provider_id,provider_source,provider_type,name,category,
         service_group,description,average_time,rate,provider_rate,
         min,max,active
       )
-      VALUES(NULL,'manual','Manual',$1,'Instagram',$2,$3,$4,$5,0,$6,$7,TRUE)
+      VALUES(NULL,'manual','Manual',$1,'Instagram',$2,$3,$4,$5,0,$6,$7,TRUE)`,
       [name, group, description, averageTime, rate, min, max]
     );
 
@@ -2877,16 +2877,17 @@ app.post("/admin/services/add", requireLogin, requireAdmin, async (req, res, nex
       throw new Error("Enter valid minimum and maximum quantities");
     }
 
-    await db(
+
+        await db(
       `INSERT INTO services(
         provider_id,provider_source,provider_type,name,category,
         service_group,description,average_time,rate,provider_rate,
         min,max,active
       )
-      VALUES(NULL,'manual','Manual',$1,'Instagram',$2,$3,$4,$5,0,$6,$7,TRUE)
+      VALUES(NULL,'manual','Manual',$1,'Instagram',$2,$3,$4,$5,0,$6,$7,TRUE)`,
       [name, group, description, averageTime, rate, min, max]
     );
-
+    
     res.redirect("/admin/services");
   } catch (e) {
     res.status(400).send(
@@ -3129,15 +3130,15 @@ app.post("/admin/services/add", requireLogin, requireAdmin, async (req, res, nex
     }
 
     
-    await db(
+       await db(
       `INSERT INTO services(
         provider_id,provider_source,provider_type,name,category,
         service_group,description,average_time,rate,provider_rate,
         min,max,active
       )
-      VALUES(NULL,'manual','Manual',$1,'Instagram',$2,$3,$4,$5,0,$6,$7,TRUE)
+      VALUES(NULL,'manual','Manual',$1,'Instagram',$2,$3,$4,$5,0,$6,$7,TRUE)`,
       [name, group, description, averageTime, rate, min, max]
-    );
+    ); 
 
     res.redirect("/admin/services");
   } catch (e) {
