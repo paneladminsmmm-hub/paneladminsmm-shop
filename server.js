@@ -2463,12 +2463,14 @@ app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) =>
         <p class="muted">अपनी खुद की Instagram service यहाँ जोड़ें।</p>
 
         <form method="POST" action="/admin/services/add">
-          <label>Instagram Category</label>
-          <select name="service_group" required>
-            ${INSTAGRAM_GROUPS.map(g =>
-              `<option value="${esc(g)}" ${g === "Followers" ? "selected" : ""}>${esc(g)}</option>`
-            ).join("")}
-          </select>
+
+<label>Instagram Category</label>
+<input
+  name="service_group"
+  required
+  maxlength="100"
+  placeholder="Example: Followers, Likes, Reel Views"
+>
 
           <label>Service Name</label>
           <input name="name" required maxlength="200"
@@ -2557,8 +2559,8 @@ app.post("/admin/services/add", requireLogin, requireAdmin, async (req, res, nex
     const min = Number(req.body.min);
     const max = Number(req.body.max);
 
-    if (!INSTAGRAM_GROUPS.includes(group)) {
-      throw new Error("Select a valid Instagram category");
+    if (!group || group.length > 100) {
+  throw new Error("Enter a valid Instagram category (maximum 100 characters)");
     }
 
     if (!name || name.length > 200) {
