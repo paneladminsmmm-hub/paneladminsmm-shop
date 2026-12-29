@@ -2508,36 +2508,8 @@ app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) =>
       </div>
 
       <div class="card">
-        <h2>Add Manual Service</h2>
-        <p class="muted">अपनी खुद की Instagram service यहाँ जोड़ें। यह SocialAdd API से अलग रहेगी।</p>
 
-        <form method="POST" action="/admin/services/add">
-          <label>Instagram Category</label>
-          <select name="service_group" required>
-            ${INSTAGRAM_GROUPS.map(g =>
-              `<option value="${esc(g)}" ${g === "Followers" ? "selected" : ""}>${esc(g)}</option>`
-            ).join("")}
-          </select>
-
-          <label>Service Name</label>
-          <input name="name" required maxlength="200"
-            placeholder="Instagram Followers">
-
-          <label>Description</label>
-          <textarea name="description" maxlength="5000"
-            placeholder="Service description"></textarea>
-
-          <label>Average Time</label>
-          <input name="average_time" maxlength="200"
-            placeholder="Example: 0-24 Hours">
-
-          <label>Selling Rate per 1K (₹)</label>
-          <input name="rate" type="number" min="0.01"
-            step="0.0001" required placeholder="Enter your price">
-
-
-              
-
+     
 /* ADMIN SERVICES */
 
 app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) => {
