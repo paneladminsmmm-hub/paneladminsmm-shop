@@ -253,6 +253,16 @@ await db(`
     ALTER TABLE services ADD COLUMN IF NOT EXISTS admin_price_locked BOOLEAN NOT NULL DEFAULT FALSE;
 `);
 
+
+  await db(`
+  CREATE TABLE IF NOT EXISTS deleted_provider_services (
+    provider_source TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    deleted_at TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (provider_source, provider_id)
+  )
+`);
+
   // Preserve existing manually customized selling prices.
   
   await db(`
@@ -2323,7 +2333,7 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
       const min = Number(item.min || 1);
       const max = Number(item.max || 1000000);
 
-      if (
+            if (
         !providerId ||
         !name ||
         !Number.isFinite(providerRate) ||
@@ -2337,8 +2347,21 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
         continue;
       }
 
-      const sellingRate = Math.round(providerRate * 1.70 * 10000) / 10000;
+      // Skip services deleted by admin
+      const deletedService = await db(
+        `SELECT 1 FROM deleted_provider_services
+         WHERE provider_source='jaimil'
+         AND provider_id=$1`,
+        [providerId]
+      );
 
+      if (deletedService.rows.length) {
+        skipped++;
+        continue;
+      }
+
+      const sellingRate = Math.round(providerRate * 1.70 * 10000) / 10000;
+      
       const average = String(
         item.average_time || item.avg_time || item.time || ""
       ).slice(0, 200);
@@ -2785,10 +2808,31 @@ app.post("/admin/service/:id/delete", requireLogin, requireAdmin, async (req, re
       return res.status(400).send("Invalid service ID");
     }
 
-    await db(
-      `DELETE FROM services WHERE id=$1`,
-      [id]
-    );
+    const serviceResult = await db(
+  `SELECT provider_source, provider_id
+   FROM services
+   WHERE id=$1`,
+  [id]
+);
+
+const service = serviceResult.rows[0];
+
+if (service && service.provider_id &&
+    service.provider_source !== "manual") {
+  await db(
+    `INSERT INTO deleted_provider_services
+       (provider_source, provider_id)
+     VALUES ($1, $2)
+     ON CONFLICT (provider_source, provider_id)
+     DO NOTHING`,
+    [service.provider_source, service.provider_id]
+  );
+}
+
+await db(
+  `DELETE FROM services WHERE id=$1`,
+  [id]
+);
 
     res.redirect("/admin/services");
 
