@@ -2405,60 +2405,7 @@ app.post("/admin/import", requireLogin, requireAdmin, async (req, res) => {
       page("Admin Services", message(e.message), req.session.user)
     );
   }
-});
-
-/* ADMIN SERVICES */
-
-app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) => {
-  try {
-    const r = await db(
-  `SELECT * FROM services
-   ORDER BY id DESC LIMIT 1000`
-);
-
-    const rows = r.rows.map(s => `
-      <tr>
-        <td>${esc(s.id)}</td>
-        <td>${esc(s.service_group)}</td>
-        <td>${s.provider_source === "manual" ? "Manual" : esc(s.provider_id)}</td>
-        <td>${esc(s.name)}</td>
-        <td>${esc(s.min)}–${esc(s.max)}</td>
-        <td>₹${money(s.provider_rate)}</td>
-        <td>₹${money(s.rate)}</td>
-        <td>${s.active ? '<span class="badge">Active</span>' : '<span class="badge failed">Disabled</span>'}</td>
-        <td>
-          <form method="POST" action="/admin/service/${esc(s.id)}">
-            <input name="rate" type="number" step=".0001" min="0"
-              value="${esc(s.rate)}" required>
-            <button name="action" value="save">Save Price</button>
-            <button name="action" value="${s.active ? "disable" : "enable"}">
-              ${s.active ? "Disable" : "Enable"}
-            </button>
-          </form>
-        </td>
-      </tr>
-    `).join("");
-
-    res.send(page("Admin Services", `
-      <div class="admin-heading">
-        <div>
-          <h1>Services Management</h1>
-          <p>Manage Instagram services and selling prices</p>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Add Manual Service</h2>
-        <p class="muted">अपनी खुद की Instagram service यहाँ जोड़ें। यह SocialAdd API से अलग रहेगी।</p>
-
-/* ADMIN SERVICES */
-
-app.get("/admin/services", requireLogin, requireAdmin, async (req, res, next) => {
-  try {
-    const r = await db(
-      `SELECT * FROM services ORDER BY id DESC LIMIT 1000`
-
-      
+});     
      
 /* ADMIN SERVICES */
 
