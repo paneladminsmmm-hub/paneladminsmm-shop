@@ -1505,34 +1505,37 @@ app.get("/services", requireLogin, async (req, res, next) => {
             return '';
           }
 
-function logoHTML(value) {
+function platformLogo(value) {
   const s = String(value || '').toLowerCase();
 
-  let url = '';
-
   if (s.includes('instagram') || s.includes('insta')) {
-    url = 'https://cdn.simpleicons.org/instagram/E4405F';
-  } else if (s.includes('youtube')) {
-    url = 'https://cdn.simpleicons.org/youtube/FF0000';
-  } else if (s.includes('facebook')) {
-    url = 'https://cdn.simpleicons.org/facebook/1877F2';
-  } else if (s.includes('telegram')) {
-    url = 'https://cdn.simpleicons.org/telegram/26A5E4';
-  } else if (s.includes('tiktok')) {
-    url = 'https://cdn.simpleicons.org/tiktok/000000';
-  } else if (s.includes('spotify')) {
-    url = 'https://cdn.simpleicons.org/spotify/1DB954';
-  } else if (s.includes('linkedin')) {
-    url = 'https://cdn.simpleicons.org/linkedin/0A66C2';
-  } else if (s.includes('twitter') || s.includes(' x ')) {
-    url = 'https://cdn.simpleicons.org/x/000000';
+    return 'https://cdn.simpleicons.org/instagram/000000';
+  }
+  if (s.includes('youtube')) {
+    return 'https://cdn.simpleicons.org/youtube/000000';
+  }
+  if (s.includes('facebook')) {
+    return 'https://cdn.simpleicons.org/facebook/000000';
+  }
+  if (s.includes('telegram')) {
+    return 'https://cdn.simpleicons.org/telegram/000000';
+  }
+  if (s.includes('twitter') || s.includes('x ')) {
+    return 'https://cdn.simpleicons.org/x/000000';
+  }
+  if (s.includes('tiktok')) {
+    return 'https://cdn.simpleicons.org/tiktok/000000';
+  }
+  if (s.includes('spotify')) {
+    return 'https://cdn.simpleicons.org/spotify/000000';
+  }
+  if (s.includes('linkedin')) {
+    return 'https://cdn.simpleicons.org/linkedin/000000';
   }
 
-  if (!url) return '';
-
-  return '<img class="platform-real-logo" src="' + url +
-    '" alt="Platform logo">';
+  return '';
 }
+
 
 
           function fill() {
