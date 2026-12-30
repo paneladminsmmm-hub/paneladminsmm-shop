@@ -884,14 +884,354 @@ app.get("/sitemap.xml", (req, res) => {
   );
 });
 
-  
-/* HOME */
+
+/* ASSU PREMIUM HOME PAGE */
 
 app.get("/", (req, res) => {
-  res.redirect(req.session.user
-    ? req.session.user.is_admin ? "/admin" : "/services"
-    : "/login");
+
+  if (req.session.user) {
+    return res.redirect(
+      req.session.user.is_admin ? "/admin" : "/services"
+    );
+  }
+
+  res.send(page("ASSU SMM PANEL", `
+
+    <style>
+      .customer-topbar {
+        display: none !important;
+      }
+
+      .assu-home {
+        background: #06152b;
+        color: white;
+        min-height: 100vh;
+        font-family: Arial, sans-serif;
+      }
+
+      .assu-nav {
+        min-height: 75px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 5%;
+        border-bottom: 1px solid #ffffff18;
+        gap: 15px;
+      }
+
+      .assu-logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 23px;
+        font-weight: 900;
+      }
+
+      .assu-logo-icon {
+        background: #08c9ec;
+        color: #06152b;
+        width: 43px;
+        height: 43px;
+        display: grid;
+        place-items: center;
+        border-radius: 13px;
+        font-size: 25px;
+      }
+
+      .assu-logo small {
+        display: block;
+        font-size: 10px;
+        letter-spacing: 2px;
+        color: #16d9f5;
+      }
+
+      .assu-links {
+        display: flex;
+        align-items: center;
+        gap: 25px;
+      }
+
+      .assu-links a {
+        color: white;
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .assu-auth {
+        display: flex;
+        gap: 10px;
+      }
+
+      .assu-auth a,
+      .assu-hero-btn {
+        padding: 13px 22px;
+        border-radius: 13px;
+        font-weight: 800;
+      }
+
+      .assu-login {
+        border: 1px solid #16c9ed;
+        color: white !important;
+      }
+
+      .assu-signup,
+      .assu-hero-btn.primary {
+        background: linear-gradient(120deg,#04d9f5,#0786ff);
+        color: #06152b !important;
+      }
+
+      .assu-hero {
+        display: grid;
+        grid-template-columns: 1.1fr .9fr;
+        align-items: center;
+        min-height: 460px;
+        padding: 55px 5%;
+        gap: 25px;
+      }
+
+      .assu-hero h1 {
+        font-size: clamp(35px,5vw,58px);
+        line-height: 1.12;
+        margin: 15px 0;
+        font-weight: 900;
+      }
+
+      .assu-hero h1 span {
+        color: #08d7f4;
+      }
+
+      .assu-tag {
+        color: #18d9f4;
+        font-size: 21px;
+        font-weight: 900;
+      }
+
+      .assu-hero p {
+        color: #d1e0f5;
+        font-size: 17px;
+        line-height: 1.8;
+        max-width: 530px;
+      }
+
+      .assu-hero-actions {
+        display: flex;
+        gap: 13px;
+        flex-wrap: wrap;
+        margin-top: 27px;
+      }
+
+      .assu-hero-btn.secondary {
+        border: 1px solid #168ab9;
+        color: white !important;
+      }
+
+      .assu-art {
+        min-height: 300px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 20px;
+        background:
+          radial-gradient(circle,#075a9b55,transparent 70%);
+      }
+
+      .assu-social-icon {
+        width: 90px;
+        height: 90px;
+        display: grid;
+        place-items: center;
+        font-size: 48px;
+        border-radius: 25px;
+        background: #102b4c;
+        border: 1px solid #0bd8f4;
+        box-shadow: 0 0 25px #00c8ff55;
+      }
+
+      .assu-benefits {
+        display: grid;
+        grid-template-columns: repeat(4,1fr);
+        gap: 15px;
+        padding: 22px 5%;
+        border-top: 1px solid #ffffff18;
+      }
+
+      .assu-benefit {
+        text-align: center;
+        padding: 17px 8px;
+        color: white;
+        font-weight: 700;
+        background: #102441;
+        border-radius: 13px;
+      }
+
+      .assu-benefit span {
+        color: #16d9f5;
+        font-size: 23px;
+        margin-right: 7px;
+      }
+
+      .assu-home-footer {
+        text-align: center;
+        color: #8ca8c5;
+        padding: 25px 10px;
+        font-size: 12px;
+      }
+
+      @media(max-width:750px) {
+        .assu-nav {
+          flex-wrap: wrap;
+        }
+
+        .assu-links {
+          order: 3;
+          width: 100%;
+          justify-content: center;
+          gap: 16px;
+          flex-wrap: wrap;
+        }
+
+        .assu-links a {
+          font-size: 12px;
+        }
+
+        .assu-hero {
+          grid-template-columns: 1fr;
+          padding: 40px 20px;
+          text-align: center;
+        }
+
+        .assu-hero p {
+          margin-left: auto;
+          margin-right: auto;
+        }
+
+        .assu-hero-actions {
+          justify-content: center;
+        }
+
+        .assu-art {
+          min-height: 210px;
+        }
+
+        .assu-social-icon {
+          width: 65px;
+          height: 65px;
+          font-size: 34px;
+        }
+
+        .assu-benefits {
+          grid-template-columns: repeat(2,1fr);
+          padding: 15px;
+        }
+      }
+
+      @media(max-width:400px) {
+        .assu-auth a {
+          padding: 10px;
+          font-size: 12px;
+        }
+
+        .assu-hero h1 {
+          font-size: 35px;
+        }
+      }
+    </style>
+
+    <div class="assu-home">
+
+      <header class="assu-nav">
+
+        <div class="assu-logo">
+          <div class="assu-logo-icon">A</div>
+          <div>
+            ASSU
+            <small>SMM PANEL</small>
+          </div>
+        </div>
+
+        <nav class="assu-links">
+          <a href="/">Home</a>
+          <a href="/service-list">Services</a>
+          <a href="/api">API</a>
+          <a href="/terms">F.A.Q</a>
+          <a href="/support">Contact</a>
+        </nav>
+
+        <div class="assu-auth">
+          <a class="assu-login" href="/login">Login</a>
+          <a class="assu-signup" href="/register">Sign Up</a>
+        </div>
+
+      </header>
+
+      <section class="assu-hero">
+
+        <div>
+
+          <div class="assu-tag">ASSU SMM PANEL</div>
+
+          <h1>
+            Grow Your Social Media
+            <span>Faster & Easier</span>
+          </h1>
+
+          <p>
+            Buy Instagram Followers, YouTube Views,
+            TikTok Likes and More — at the Best Prices!
+          </p>
+
+          <div class="assu-hero-actions">
+            <a class="assu-hero-btn primary" href="/register">
+              Get Started →
+            </a>
+
+            <a class="assu-hero-btn secondary" href="/login">
+              Learn More
+            </a>
+          </div>
+
+        </div>
+
+        <div class="assu-art">
+          <div class="assu-social-icon">📸</div>
+          <div class="assu-social-icon">▶️</div>
+          <div class="assu-social-icon">🎵</div>
+          <div class="assu-social-icon">✈️</div>
+        </div>
+
+      </section>
+
+      <section class="assu-benefits">
+
+        <div class="assu-benefit">
+          <span>⚡</span> Instant Delivery
+        </div>
+
+        <div class="assu-benefit">
+          <span>🛡️</span> 100% Safe
+        </div>
+
+        <div class="assu-benefit">
+          <span>🎧</span> 24/7 Support
+        </div>
+
+        <div class="assu-benefit">
+          <span>⭐</span> Best Prices
+        </div>
+
+      </section>
+
+      <footer class="assu-home-footer">
+        © ${new Date().getFullYear()} ASSU SMM PANEL.
+        All Rights Reserved.
+      </footer>
+
+    </div>
+
+  `));
 });
+
 
 /* LOGIN */
 
@@ -1213,14 +1553,67 @@ app.get("/services", requireLogin, async (req, res, next) => {
     const safePayload = JSON.stringify(payload).replace(/</g, "\\u003c");
 
     res.send(page("New Order", `
-      <style>
+            <style>
         .new-order-card {
           max-width:700px;
-          margin:20px auto;
-          background:#fff;
-          padding:18px;
-          border-radius:16px;
-          border:1px solid #e5eee7;
+          margin:22px auto;
+          padding:24px;
+          background:#101c35;
+          color:#f4f8ff;
+          border:1px solid #263b5e;
+          border-radius:20px;
+          box-shadow:0 12px 35px #00000030;
+        }
+
+        .new-order-card h2 {
+          color:#ffffff;
+          font-size:23px;
+          font-weight:800;
+          margin:0 0 22px;
+        }
+
+        .new-order-card label {
+          display:block;
+          color:#c7d6ed;
+          font-size:13px;
+          font-weight:700;
+          margin:17px 0 8px;
+        }
+
+        .new-order-card input {
+          width:100%;
+          box-sizing:border-box;
+          background:#0b152a;
+          color:#ffffff;
+          border:1px solid #30496d;
+          border-radius:11px;
+          padding:13px 14px;
+          outline:none;
+        }
+
+        .new-order-card input:focus {
+          border-color:#20c7df;
+          box-shadow:0 0 0 3px #20c7df20;
+        }
+
+        .new-order-card input::placeholder {
+          color:#8192ad;
+        }
+
+        .new-order-card .notice,
+        .new-order-card .muted {
+          background:#0b152a;
+          color:#b9c9e2;
+          border:1px solid #263b5e;
+          border-radius:10px;
+          padding:12px;
+          font-size:13px;
+        }
+
+        .new-order-card #charge {
+          color:#25d5e8;
+          font-size:25px;
+          margin:12px 0 20px;
         }
 
         .platform-picker {
@@ -1233,12 +1626,16 @@ app.get("/services", requireLogin, async (req, res, next) => {
           display:flex;
           align-items:center;
           gap:12px;
-          background:#fff!important;
-          color:#17213c!important;
-          border:1px solid #d5dced;
-          padding:12px;
+          background:#0b152a!important;
+          color:#ffffff!important;
+          border:1px solid #30496d;
+          padding:13px;
           text-align:left;
-          border-radius:10px;
+          border-radius:11px;
+        }
+
+        .platform-trigger:disabled {
+          opacity:.6;
         }
 
         .platform-trigger img,
@@ -1257,12 +1654,12 @@ app.get("/services", requireLogin, async (req, res, next) => {
           width:100%;
           max-height:260px;
           overflow-y:auto;
-          background:#fff;
-          border:1px solid #d5dced;
-          border-radius:10px;
+          background:#101c35;
+          border:1px solid #30496d;
+          border-radius:11px;
           margin-top:6px;
           padding:5px;
-          box-shadow:0 5px 18px #00000012;
+          box-shadow:0 8px 24px #00000040;
         }
 
         .platform-menu.open,
@@ -1276,18 +1673,18 @@ app.get("/services", requireLogin, async (req, res, next) => {
           display:flex;
           align-items:center;
           gap:12px;
-          padding:11px;
-          background:#fff!important;
-          color:#17213c!important;
-          border-radius:8px;
+          padding:12px;
+          background:#101c35!important;
+          color:#ffffff!important;
+          border-radius:9px;
           text-align:left;
-          border-bottom:1px solid #f0f0f0;
+          border-bottom:1px solid #263b5e;
           font-size:13px;
         }
 
         .platform-option:hover,
         .service-option:hover {
-          background:#effaf2!important;
+          background:#1b3152!important;
         }
 
         .service-option-info {
@@ -1298,17 +1695,19 @@ app.get("/services", requireLogin, async (req, res, next) => {
         .service-option-info strong {
           display:block;
           overflow-wrap:anywhere;
+          color:#ffffff;
         }
 
         .service-option-info small {
           display:block;
-          color:#74809b;
+          color:#9eb2d0;
           margin-top:4px;
         }
 
         .platform-arrow {
           margin-left:auto;
           font-size:18px;
+          color:#25d5e8;
         }
 
         .platform-logo-fallback {
@@ -1317,61 +1716,234 @@ app.get("/services", requireLogin, async (req, res, next) => {
           display:flex;
           align-items:center;
           justify-content:center;
-          background:#edf3f7;
+          background:#173453;
+          border:1px solid #245778;
           border-radius:8px;
           font-weight:bold;
-          color:#155eef;
+          color:#25d5e8;
           flex-shrink:0;
+        }
+
+        #orderForm button[type="submit"] {
+          background:linear-gradient(135deg,#13b8d0,#167de0)!important;
+          color:#ffffff!important;
+          border:0;
+          border-radius:11px;
+          padding:14px;
+          font-weight:800;
+          font-size:15px;
+          cursor:pointer;
+          box-shadow:0 7px 20px #087da944;
+        }
+
+        #orderForm button[type="submit"]:hover {
+          filter:brightness(1.1);
         }
 
         @media(max-width:600px) {
           .new-order-card {
-            padding:13px;
+            padding:16px;
             margin:12px auto;
+            border-radius:15px;
+          }
+
+          .new-order-card h2 {
+            font-size:21px;
           }
         }
       </style>
+      
+<style>
+  .assu-dashboard {
+    max-width: 1100px;
+    margin: 15px auto;
+    color: #111827;
+  }
 
-      <div class="dashboard-wrap">
-        <div class="customer-welcome">
-          <p class="bonus-line">
-            We Have Enable <strong>2% Bonus</strong> On
-            <span>Payments</span>
-          </p>
+  .assu-welcome {
+    margin-bottom: 18px;
+  }
 
-          <div class="dashboard-buttons">
-            <a href="/funds">Add Balance</a>
-            <a href="${esc(TELEGRAM_LINK)}"
-               target="_blank" rel="noopener">Join Group</a>
-          </div>
-        </div>
+  .assu-welcome h2 {
+    margin: 0 0 6px;
+    color: #101b38;
+    font-size: 25px;
+  }
 
-        <div class="dashboard-stats">
-          <div class="dashboard-stat">
-            <div class="dashboard-icon">⚖</div>
-            <div class="dashboard-stat-info">
-              <h2>₹${money(stats.total_spent)}</h2>
-              <p>Total Spent</p>
-            </div>
-          </div>
+  .assu-welcome p {
+    color: #74809b;
+    font-size: 13px;
+  }
 
-          <div class="dashboard-stat">
-            <div class="dashboard-icon">🛒</div>
-            <div class="dashboard-stat-info">
-              <h2>${Number(stats.panel_orders)}</h2>
-              <p>Panel Orders</p>
-            </div>
-          </div>
+  .assu-stats {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 13px;
+  }
 
-          <div class="dashboard-stat">
-            <div class="dashboard-icon">₹</div>
-            <div class="dashboard-stat-info">
-              <h2>₹${money(stats.balance)}</h2>
-              <p>Total Balance</p>
-            </div>
-          </div>
-        </div>
-      </div>
+  .assu-stat {
+    background: white;
+    border: 1px solid #e7ebf3;
+    border-radius: 15px;
+    padding: 18px;
+    box-shadow: 0 4px 15px #101b380b;
+  }
+
+  .assu-stat-icon {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    background: #e7f5ff;
+    border-radius: 12px;
+    font-size: 23px;
+  }
+
+  .assu-stat h3 {
+    font-size: 25px;
+    margin: 13px 0 5px;
+    color: #101b38;
+  }
+
+  .assu-stat p {
+    color: #74809b;
+    font-size: 13px;
+    margin: 0;
+  }
+
+  .assu-quick {
+    background: white;
+    border: 1px solid #e7ebf3;
+    border-radius: 15px;
+    padding: 18px;
+    margin-top: 17px;
+  }
+
+  .assu-quick h3 {
+    margin: 0 0 15px;
+  }
+
+  .assu-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .assu-actions a {
+    flex: 1;
+    min-width: 120px;
+    text-align: center;
+    padding: 13px;
+    border-radius: 10px;
+    background: #087cf0;
+    color: white;
+    font-weight: bold;
+  }
+
+  .assu-actions a.funds {
+    background: #079b61;
+  }
+
+  .assu-bonus {
+    margin-top: 17px;
+    padding: 20px;
+    border-radius: 14px;
+    background: linear-gradient(110deg,#087cf0,#20b3c7);
+    color: white;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .assu-bonus h3 {
+    margin: 0 0 5px;
+  }
+
+  .assu-bonus p {
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .assu-bonus a {
+    background: white;
+    color: #0756bd;
+    padding: 11px 16px;
+    border-radius: 9px;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+
+  @media(max-width:600px) {
+    .assu-stats {
+      grid-template-columns: repeat(2,minmax(0,1fr));
+    }
+
+    .assu-stat {
+      padding: 13px;
+    }
+
+    .assu-stat h3 {
+      font-size: 21px;
+    }
+
+    .assu-bonus {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+  }
+</style>
+
+<div class="assu-dashboard">
+
+  <div class="assu-welcome">
+    <h2>Welcome Back, ${esc(req.session.user.username)} 👋</h2>
+    <p>Here's your account overview</p>
+  </div>
+
+  <div class="assu-stats">
+
+    <div class="assu-stat">
+      <div class="assu-stat-icon">💳</div>
+      <h3>₹${money(stats.balance)}</h3>
+      <p>Wallet Balance</p>
+    </div>
+
+    <div class="assu-stat">
+      <div class="assu-stat-icon">🛒</div>
+      <h3>${Number(stats.panel_orders)}</h3>
+      <p>Total Orders</p>
+    </div>
+
+    <div class="assu-stat">
+      <div class="assu-stat-icon">💰</div>
+      <h3>₹${money(stats.total_spent)}</h3>
+      <p>Total Spent</p>
+    </div>
+
+  </div>
+
+  <div class="assu-quick">
+    <h3>Quick Actions</h3>
+
+    <div class="assu-actions">
+      <a href="/services">✈ New Order</a>
+      <a href="/funds" class="funds">💳 Add Funds</a>
+      <a href="/support">🎧 Support</a>
+    </div>
+  </div>
+
+  <div class="assu-bonus">
+    <div>
+      <h3>🎁 2% Bonus On Payments</h3>
+      <p>Add funds and get extra bonus!</p>
+    </div>
+
+    <a href="/funds">Add Funds →</a>
+  </div>
+
+</div>
+
 
       <div class="new-order-card">
         <h2>New Order</h2>
