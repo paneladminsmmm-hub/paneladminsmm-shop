@@ -1526,19 +1526,16 @@ app.get("/services", requireLogin, async (req, res, next) => {
                 .toLowerCase().includes(search.value.toLowerCase()))
             );
 
-            serviceMenu.innerHTML=list.map(s => `
-              <button type="button" class="service-option"
-                data-id="${s.id}">
-                ${logoHTML(s.category+' '+s.name)}
-                <span class="service-option-info">
-                  <strong>${escapeText(s.name)}</strong>
-                  <small>
-                    ID: ${escapeText(s.providerId)} ·
-                    ₹${Number(s.rate).toFixed(2)}/1K
-                  </small>
-                </span>
-              </button>
-            `).join('');
+                        serviceMenu.innerHTML=list.map(s =>
+              '<button type="button" class="service-option" data-id="'+s.id+'">'+
+                logoHTML(s.category+' '+s.name)+
+                '<span class="service-option-info">'+
+                  '<strong>'+escapeText(s.name)+'</strong>'+
+                  '<small>ID: '+escapeText(s.providerId)+' · ₹'+
+                    Number(s.rate).toFixed(2)+'/1K</small>'+
+                '</span>'+
+              '</button>'
+            ).join('');
 
             serviceTrigger.disabled=!list.length;
             serviceLabel.textContent=list.length
