@@ -1505,18 +1505,35 @@ app.get("/services", requireLogin, async (req, res, next) => {
             return '';
           }
 
-          function logoHTML(value) {
-            const url=platformLogo(value);
+function logoHTML(value) {
+  const s = String(value || '').toLowerCase();
 
-            if(!url) {
-              return '<span class="platform-logo-fallback">'+
-                String(value || 'S').charAt(0).toUpperCase()+
-                '</span>';
-            }
+  let url = '';
 
-            return '<img src="'+url+'" alt="" '+
-              'onerror="this.outerHTML=\\'<span class=platform-logo-fallback>S</span>\\'">';
-          }
+  if (s.includes('instagram') || s.includes('insta')) {
+    url = 'https://cdn.simpleicons.org/instagram/E4405F';
+  } else if (s.includes('youtube')) {
+    url = 'https://cdn.simpleicons.org/youtube/FF0000';
+  } else if (s.includes('facebook')) {
+    url = 'https://cdn.simpleicons.org/facebook/1877F2';
+  } else if (s.includes('telegram')) {
+    url = 'https://cdn.simpleicons.org/telegram/26A5E4';
+  } else if (s.includes('tiktok')) {
+    url = 'https://cdn.simpleicons.org/tiktok/000000';
+  } else if (s.includes('spotify')) {
+    url = 'https://cdn.simpleicons.org/spotify/1DB954';
+  } else if (s.includes('linkedin')) {
+    url = 'https://cdn.simpleicons.org/linkedin/0A66C2';
+  } else if (s.includes('twitter') || s.includes(' x ')) {
+    url = 'https://cdn.simpleicons.org/x/000000';
+  }
+
+  if (!url) return '';
+
+  return '<img class="platform-real-logo" src="' + url +
+    '" alt="Platform logo">';
+}
+
 
           function fill() {
             const list=SERVICES.filter(s =>
