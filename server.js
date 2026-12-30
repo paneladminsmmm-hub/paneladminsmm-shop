@@ -1271,62 +1271,521 @@ res.send(page("New Order", `
           <label>Charge</label>
           <h2 id="charge">₹0.00</h2>
           <button style="width:100%">Submit Order</button>
+
+
+/* CUSTOMER SERVICES / NEW ORDER */
+
+app.get("/services", requireLogin, async (req, res, next) => {
+  try {
+    const enabled = await setting("services_enabled");
+
+    const wallet = await db(`
+      SELECT
+        balance,
+        COALESCE((
+          SELECT SUM(charge)
+          FROM orders
+          WHERE user_id = users.id
+        ), 0) AS total_spent,
+        (
+          SELECT COUNT(*)
+          FROM orders
+          WHERE user_id = users.id
+        ) AS panel_orders
+      FROM users
+      WHERE id=$1
+    `, [req.session.user.id]);
+
+    const stats = wallet.rows[0] || {
+      balance: 0,
+      total_spent: 0,
+      panel_orders: 0
+    };
+
+    const result = await db(`
+      SELECT * FROM services
+      WHERE active=TRUE
+      ORDER BY category, service_group, id
+    `);
+
+    const services = result.rows;
+
+    const categories = [
+      ...new Set(services.map(s => s.service_group || s.category))
+    ].filter(Boolean);
+
+    const payload = services.map(s => ({
+      id: s.id,
+      providerId: String(s.provider_id || ""),
+      name: s.name,
+      group: s.service_group || s.category,
+      category: s.category || "",
+      description: s.description || "",
+      averageTime: s.average_time || "",
+      rate: Number(s.rate),
+      min: Number(s.min),
+      max: Number(s.max)
+    }));
+
+    const safePayload = JSON.stringify(payload).replace(/</g, "\\u003c");
+
+    res.send(page("New Order", `
+      <style>
+        .new-order-card {
+          max-width:700px;
+          margin:20px auto;
+          background:#fff;
+          padding:18px;
+          border-radius:16px;
+          border:1px solid #e5eee7;
+        }
+
+        .platform-picker {
+          position:relative;
+          margin:7px 0 15px;
+        }
+
+        .platform-trigger {
+          width:100%;
+          display:flex;
+          align-items:center;
+          gap:12px;
+          background:#fff!important;
+          color:#17213c!important;
+          border:1px solid #d5dced;
+          padding:12px;
+          text-align:left;
+          border-radius:10px;
+        }
+
+        .platform-trigger img,
+        .platform-option img,
+        .service-option img {
+          width:30px;
+          height:30px;
+          object-fit:contain;
+          flex-shrink:0;
+        }
+
+        .platform-menu,
+        .service-menu {
+          display:none;
+          position:relative;
+          width:100%;
+          max-height:260px;
+          overflow-y:auto;
+          background:#fff;
+          border:1px solid #d5dced;
+          border-radius:10px;
+          margin-top:6px;
+          padding:5px;
+          box-shadow:0 5px 18px #00000012;
+        }
+
+        .platform-menu.open,
+        .service-menu.open {
+          display:block;
+        }
+
+        .platform-option,
+        .service-option {
+          width:100%;
+          display:flex;
+          align-items:center;
+          gap:12px;
+          padding:11px;
+          background:#fff!important;
+          color:#17213c!important;
+          border-radius:8px;
+          text-align:left;
+          border-bottom:1px solid #f0f0f0;
+          font-size:13px;
+        }
+
+        .platform-option:hover,
+        .service-option:hover {
+          background:#effaf2!important;
+        }
+
+        .service-option-info {
+          flex:1;
+          min-width:0;
+        }
+
+        .service-option-info strong {
+          display:block;
+          overflow-wrap:anywhere;
+        }
+
+        .service-option-info small {
+          display:block;
+          color:#74809b;
+          margin-top:4px;
+        }
+
+        .platform-arrow {
+          margin-left:auto;
+          font-size:18px;
+        }
+
+        .platform-logo-fallback {
+          width:30px;
+          height:30px;
+          display:flex;
+          align-items:center;
+          justify-content:center;
+          background:#edf3f7;
+          border-radius:8px;
+          font-weight:bold;
+          color:#155eef;
+          flex-shrink:0;
+        }
+
+        @media(max-width:600px) {
+          .new-order-card {
+            padding:13px;
+            margin:12px auto;
+          }
+        }
+      </style>
+
+      <div class="dashboard-wrap">
+        <div class="customer-welcome">
+          <p class="bonus-line">
+            We Have Enable <strong>2% Bonus</strong> On
+            <span>Payments</span>
+          </p>
+
+          <div class="dashboard-buttons">
+            <a href="/funds">Add Balance</a>
+            <a href="${esc(TELEGRAM_LINK)}"
+               target="_blank" rel="noopener">Join Group</a>
+          </div>
+        </div>
+
+        <div class="dashboard-stats">
+          <div class="dashboard-stat">
+            <div class="dashboard-icon">⚖</div>
+            <div class="dashboard-stat-info">
+              <h2>₹${money(stats.total_spent)}</h2>
+              <p>Total Spent</p>
+            </div>
+          </div>
+
+          <div class="dashboard-stat">
+            <div class="dashboard-icon">🛒</div>
+            <div class="dashboard-stat-info">
+              <h2>${Number(stats.panel_orders)}</h2>
+              <p>Panel Orders</p>
+            </div>
+          </div>
+
+          <div class="dashboard-stat">
+            <div class="dashboard-icon">₹</div>
+            <div class="dashboard-stat-info">
+              <h2>₹${money(stats.balance)}</h2>
+              <p>Total Balance</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="new-order-card">
+        <h2>New Order</h2>
+
+        ${enabled === "true" ? `
+        <form method="POST" action="/order" id="orderForm">
+
+          <label>Search Services</label>
+          <input type="search" id="serviceSearch"
+            placeholder="Search service...">
+
+          <label>Select Category</label>
+
+          <div class="platform-picker">
+            <button type="button" class="platform-trigger"
+              id="categoryTrigger">
+              <span class="platform-logo-fallback">?</span>
+              <span id="categoryLabel">Select Category</span>
+              <span class="platform-arrow">⌄</span>
+            </button>
+
+            <div class="platform-menu" id="categoryMenu">
+              ${categories.map(c => `
+                <button type="button" class="platform-option"
+                  data-category="${esc(c)}">
+                  <span class="platform-logo-fallback">
+                    ${esc(String(c).charAt(0).toUpperCase())}
+                  </span>
+                  <span>${esc(c)}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+
+          <input type="hidden" id="categorySelect">
+
+          <label>Select Service</label>
+
+          <div class="platform-picker">
+            <button type="button" class="platform-trigger"
+              id="serviceTrigger" disabled>
+              <span class="platform-logo-fallback">S</span>
+              <span id="serviceLabel">Select Category First</span>
+              <span class="platform-arrow">⌄</span>
+            </button>
+
+            <div class="service-menu" id="serviceMenu"></div>
+          </div>
+
+          <input type="hidden" name="service_id"
+            id="serviceSelect" required>
+
+          <label>Description</label>
+          <div class="notice" id="serviceDescription">
+            Select a service.
+          </div>
+
+          <label>Average Time</label>
+          <div class="notice" id="averageTime">—</div>
+
+          <label>Instagram / Social Media Link</label>
+          <input name="link" required maxlength="2000"
+            placeholder="Paste your link">
+
+          <label>Quantity</label>
+          <input name="quantity" id="quantity"
+            type="number" min="1" required>
+
+          <div class="muted" id="quantityLimit"></div>
+
+          <label>Charge</label>
+          <h2 id="charge">₹0.00</h2>
+
+          <button type="submit" style="width:100%">
+            Submit Order
+          </button>
+
         </form>
+
         <script>
           const SERVICES=${safePayload};
+
           const cat=document.getElementById('categorySelect');
           const sel=document.getElementById('serviceSelect');
           const search=document.getElementById('serviceSearch');
           const qty=document.getElementById('quantity');
+
           const desc=document.getElementById('serviceDescription');
           const avg=document.getElementById('averageTime');
           const lim=document.getElementById('quantityLimit');
           const charge=document.getElementById('charge');
+
+          const categoryMenu=document.getElementById('categoryMenu');
+          const serviceMenu=document.getElementById('serviceMenu');
+
+          const categoryTrigger=document.getElementById('categoryTrigger');
+          const serviceTrigger=document.getElementById('serviceTrigger');
+
+          const categoryLabel=document.getElementById('categoryLabel');
+          const serviceLabel=document.getElementById('serviceLabel');
+
           let current=null;
 
-          function fill(){
-            const list=SERVICES.filter(s=>
-              (!cat.value||s.group===cat.value) &&
-              (!search.value||(s.name+' '+s.providerId).toLowerCase().includes(search.value.toLowerCase()))
-            );
-            sel.innerHTML='<option value="">Select Service</option>'+
-              list.map(s=>'<option value="'+s.id+'">'+
-              s.providerId+' - '+s.name+' — ₹'+s.rate.toFixed(2)+'/1K</option>').join('');
-            sel.disabled=!list.length;
-            current=null;info();
+          function platformLogo(value) {
+            const s=String(value || '').toLowerCase();
+
+            if(s.includes('instagram') || s.includes('insta')) {
+              return 'https://cdn.simpleicons.org/instagram/E4405F';
+            }
+            if(s.includes('youtube')) {
+              return 'https://cdn.simpleicons.org/youtube/FF0000';
+            }
+            if(s.includes('facebook')) {
+              return 'https://cdn.simpleicons.org/facebook/1877F2';
+            }
+            if(s.includes('telegram')) {
+              return 'https://cdn.simpleicons.org/telegram/26A5E4';
+            }
+            if(s.includes('twitter') || s.includes('x ')) {
+              return 'https://cdn.simpleicons.org/x/000000';
+            }
+            if(s.includes('tiktok')) {
+              return 'https://cdn.simpleicons.org/tiktok/000000';
+            }
+            if(s.includes('spotify')) {
+              return 'https://cdn.simpleicons.org/spotify/1DB954';
+            }
+            if(s.includes('linkedin')) {
+              return 'https://cdn.simpleicons.org/linkedin/0A66C2';
+            }
+            return '';
           }
 
-          function info(){
-            current=SERVICES.find(s=>String(s.id)===sel.value)||null;
-            if(!current){
-              desc.textContent='Select a service.';
-              avg.textContent='—';lim.textContent='';
-              qty.removeAttribute('min');qty.removeAttribute('max');
-              charge.textContent='₹0.00';return;
+          function logoHTML(value) {
+            const url=platformLogo(value);
+
+            if(!url) {
+              return '<span class="platform-logo-fallback">'+
+                String(value || 'S').charAt(0).toUpperCase()+
+                '</span>';
             }
-            desc.textContent=current.description||'No description';
-            avg.textContent=current.averageTime||'Not provided';
-            qty.min=current.min;qty.max=current.max;
-            lim.textContent='Minimum: '+current.min+' | Maximum: '+current.max;
+
+            return '<img src="'+url+'" alt="" '+
+              'onerror="this.outerHTML=\\'<span class=platform-logo-fallback>S</span>\\'">';
+          }
+
+          function fill() {
+            const list=SERVICES.filter(s =>
+              (!cat.value || s.group===cat.value) &&
+              (!search.value ||
+                (s.name+' '+s.providerId+' '+s.group)
+                .toLowerCase().includes(search.value.toLowerCase()))
+            );
+
+            serviceMenu.innerHTML=list.map(s => `
+              <button type="button" class="service-option"
+                data-id="${s.id}">
+                ${logoHTML(s.category+' '+s.name)}
+                <span class="service-option-info">
+                  <strong>${escapeText(s.name)}</strong>
+                  <small>
+                    ID: ${escapeText(s.providerId)} ·
+                    ₹${Number(s.rate).toFixed(2)}/1K
+                  </small>
+                </span>
+              </button>
+            `).join('');
+
+            serviceTrigger.disabled=!list.length;
+            serviceLabel.textContent=list.length
+              ? 'Select Service ('+list.length+')'
+              : 'No Services Available';
+
+            sel.value='';
+            current=null;
+            info();
+          }
+
+          function escapeText(value) {
+            return String(value || '').replace(/[&<>"']/g, c => ({
+              '&':'&amp;',
+              '<':'&lt;',
+              '>':'&gt;',
+              '"':'&quot;',
+              "'":'&#39;'
+            })[c]);
+          }
+
+          function info() {
+            current=SERVICES.find(s =>
+              String(s.id)===String(sel.value)
+            ) || null;
+
+            if(!current) {
+              desc.textContent='Select a service.';
+              avg.textContent='—';
+              lim.textContent='';
+              qty.removeAttribute('min');
+              qty.removeAttribute('max');
+              charge.textContent='₹0.00';
+              return;
+            }
+
+            desc.textContent=current.description || 'No description';
+            avg.textContent=current.averageTime || 'Not provided';
+
+            qty.min=current.min;
+            qty.max=current.max;
+
+            lim.textContent='Minimum: '+current.min+
+              ' | Maximum: '+current.max;
+
             calc();
           }
 
-          function calc(){
-            const n=Number(qty.value||0);
-            charge.textContent='₹'+(current&&n>0?current.rate*n/1000:0).toFixed(2);
+          function calc() {
+            const n=Number(qty.value || 0);
+
+            charge.textContent='₹'+(
+              current && n>0
+                ? current.rate*n/1000
+                : 0
+            ).toFixed(2);
           }
 
-          cat.addEventListener('change',fill);
+          categoryTrigger.addEventListener('click',()=>{
+            categoryMenu.classList.toggle('open');
+            serviceMenu.classList.remove('open');
+          });
+
+          serviceTrigger.addEventListener('click',()=>{
+            if(!serviceTrigger.disabled) {
+              serviceMenu.classList.toggle('open');
+              categoryMenu.classList.remove('open');
+            }
+          });
+
+          categoryMenu.addEventListener('click',e=>{
+            const button=e.target.closest('[data-category]');
+            if(!button) return;
+
+            cat.value=button.dataset.category;
+            categoryLabel.innerHTML=
+              logoHTML(cat.value)+' '+escapeText(cat.value);
+
+            categoryMenu.classList.remove('open');
+            fill();
+          });
+
+          serviceMenu.addEventListener('click',e=>{
+            const button=e.target.closest('[data-id]');
+            if(!button) return;
+
+            const selected=SERVICES.find(s =>
+              String(s.id)===button.dataset.id
+            );
+
+            if(!selected) return;
+
+            sel.value=selected.id;
+            serviceLabel.innerHTML=
+              logoHTML(selected.category+' '+selected.name)+' '+
+              escapeText(selected.name);
+
+            serviceMenu.classList.remove('open');
+            info();
+          });
+
           search.addEventListener('input',fill);
-          sel.addEventListener('change',info);
           qty.addEventListener('input',calc);
-          fill();
+
+          document.addEventListener('click',e=>{
+            if(!e.target.closest('.platform-picker')) {
+              categoryMenu.classList.remove('open');
+              serviceMenu.classList.remove('open');
+            }
+          });
+
+          document.getElementById('orderForm').addEventListener(
+            'submit',e=>{
+              if(!sel.value) {
+                e.preventDefault();
+                alert('Please select a service first.');
+              }
+            }
+          );
+
         </script>
         ` : "<p>Services are temporarily disabled.</p>"}
       </div>
     `, req.session.user));
-  } catch (e) { next(e); }
+
+  } catch (e) {
+    next(e);
+  }
 });
+
 
 /* SERVICES LIST */
 
