@@ -680,26 +680,163 @@ th{color:#62708d;background:#f8f9fd;white-space:nowrap}
 .customer-main button{background:#159b55;border-radius:10px}
 .customer-main input:focus,.customer-main select:focus,.customer-main textarea:focus{outline:2px solid #b9e9ca;border-color:#159b55}
 .customer-main .notice{background:#effaf2;color:#167a40}
-.auth-page{min-height:calc(100vh - 66px);display:flex;align-items:center;justify-content:center;padding:22px 12px;background:linear-gradient(180deg,#f3fff6,#f7faf7)}
-.auth-card{width:100%;max-width:440px;background:#fff;border:1px solid #e4eee6;border-radius:22px;padding:27px 23px;box-shadow:0 12px 40px #164d2810}
-.auth-logo{text-align:center;font-size:27px;font-weight:900;color:#159b55;margin:4px 0 18px}
-.auth-title{text-align:center;font-size:25px;font-weight:900;color:#1c3425;margin:0 0 7px}
-.auth-subtitle{text-align:center;color:#819087;font-size:13px;margin:0 0 23px}
-.auth-card label{color:#344c3b;font-size:13px}
-.auth-card input{border-radius:11px;padding:14px;border-color:#dce9df;margin:7px 0 13px}
-.auth-submit{width:100%;background:#159b55!important;padding:14px!important;border-radius:11px!important;font-size:15px}
-.auth-google{display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid #dce8df;border-radius:11px;padding:13px;color:#304638;font-weight:700;margin-top:14px}
-.auth-bottom{text-align:center;font-size:13px;color:#66766b;margin:19px 0 0}
-.auth-bottom a,.forgot-link{color:#159b55;font-weight:800}
-.auth-options{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 16px;font-size:12px}
-.remember{display:flex;align-items:center;gap:7px;color:#617167;font-weight:500}
-.remember input{width:auto;margin:0}
-.captcha-box{padding:12px;background:#effaf2;border-radius:10px;margin:5px 0 12px;color:#277442;font-weight:bold}
-.terms-line{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:#66766b;margin:8px 0 15px}
-.terms-line input{width:auto;margin:2px 0 0}
-.auth-divider{display:flex;align-items:center;gap:12px;color:#9aa69d;font-size:12px;margin:17px 0}
-.auth-divider:before,.auth-divider:after{content:"";height:1px;background:#e6eee8;flex:1}
-.auth-footer{text-align:center;font-size:11px;color:#9aa69d;margin-top:22px}
+
+/* PROFESSIONAL ASSUU LOGIN DESIGN */
+
+.auth-page {
+  min-height: calc(100vh - 66px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 35px 14px;
+  background:
+    radial-gradient(circle at 10% 10%, #b8fbd0, transparent 35%),
+    radial-gradient(circle at 90% 90%, #b4f5cb, transparent 35%),
+    linear-gradient(135deg,#eafff1,#ffffff,#e6fff0);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 520px;
+  background: #fff;
+  border: 1px solid #d9f2e2;
+  border-radius: 25px;
+  padding: 35px 28px;
+  box-shadow: 0 15px 45px #087b3920;
+}
+
+.auth-logo {
+  text-align: center;
+  font-size: 30px;
+  font-weight: 900;
+  color: #078b43;
+  margin-bottom: 20px;
+}
+
+.auth-title {
+  text-align: center;
+  font-size: 32px;
+  font-weight: 900;
+  color: #142b20;
+  margin: 0 0 8px;
+}
+
+.auth-subtitle {
+  text-align: center;
+  color: #738278;
+  font-size: 15px;
+  margin-bottom: 28px;
+}
+
+.auth-card label {
+  color: #253b30;
+  font-size: 14px;
+}
+
+.auth-card input:not([type="checkbox"]) {
+  width: 100%;
+  padding: 17px;
+  border: 1px solid #d5e5da;
+  border-radius: 14px;
+  margin: 8px 0 17px;
+  font-size: 15px;
+}
+
+.auth-submit {
+  width: 100%;
+  background: linear-gradient(120deg,#00a84f,#07883d)!important;
+  padding: 17px!important;
+  border-radius: 13px!important;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.auth-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 2px solid #4285f4;
+  border-radius: 13px;
+  padding: 16px;
+  color: #202124;
+  font-size: 16px;
+  font-weight: 800;
+  margin-top: 15px;
+  background: #fff;
+}
+
+.auth-google:hover {
+  background: #f5f9ff;
+}
+
+.auth-bottom {
+  text-align: center;
+  font-size: 14px;
+  color: #66766b;
+  margin: 24px 0 0;
+}
+
+.auth-bottom a,
+.forgot-link {
+  color: #078b43;
+  font-weight: 800;
+}
+
+.auth-options {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+
+.remember {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.remember input {
+  width: auto;
+  margin: 0;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #87958c;
+  margin: 20px 0;
+}
+
+.auth-divider:before,
+.auth-divider:after {
+  content: "";
+  height: 1px;
+  background: #dce9df;
+  flex: 1;
+}
+
+.auth-footer {
+  text-align: center;
+  font-size: 12px;
+  color: #829187;
+  margin-top: 25px;
+}
+
+@media(max-width:600px) {
+  .auth-card {
+    padding: 27px 19px;
+  }
+
+  .auth-title {
+    font-size: 27px;
+  }
+}
+
+
 body:has(.dashboard-wrap){background:#20b3c7}
 .customer-main:has(.dashboard-wrap){max-width:none;width:100%;margin:0 auto;padding:16px 18px 100px}
 .dashboard-wrap{max-width:960px;margin:0 auto}
@@ -897,32 +1034,90 @@ app.get("/", (req, res) => {
 
 app.get("/login", (req, res) => {
   if (req.session.user) {
-    return res.redirect(req.session.user.is_admin ? "/admin" : "/services");
+    return res.redirect(
+      req.session.user.is_admin ? "/admin" : "/services"
+    );
   }
 
   res.send(page("Login", `
-    <div class="auth-page"><div class="auth-card">
-      <div class="auth-logo">
-  <span class="assuu-brand">assuusmmpanel.in</span>
-</div>
-      <h1 class="auth-title">Welcome Back!</h1>
-      <p class="auth-subtitle">Sign in to continue to your account</p>
-      <form method="POST" action="/login">
-        <label>Username or Email</label>
-        <input name="email" placeholder="Enter username or email" required>
-        <label>Password</label>
-        <input name="password" type="password" placeholder="Enter your password" required>
-        <div class="auth-options">
-          <label class="remember"><input type="checkbox" name="remember" checked> Remember me</label>
-          <a class="forgot-link" href="/forgot-password">Forgot Password?</a>
+    <div class="auth-page">
+      <div class="auth-card">
+
+        <div class="auth-logo">
+          👑 ASSUU SMM PANEL
         </div>
-        <button class="auth-submit">Sign In</button>
-      </form>
-      <div class="auth-divider">OR</div>
-      <a class="auth-google" href="/auth/google">G &nbsp; Continue with Google</a>
-      <p class="auth-bottom">Don't have an account? <a href="/register">Get Started!</a></p>
-      <div class="auth-footer">Secure Login · Digital Marketing Agency India</div>
-    </div></div>
+
+        <h1 class="auth-title">
+          Welcome Back!
+        </h1>
+
+        <p class="auth-subtitle">
+          Grow Your Social Media Presence 🚀
+        </p>
+
+        <form method="POST" action="/login">
+
+          <label>Username or Email</label>
+          <input
+            name="email"
+            placeholder="Enter username or email"
+            required
+          >
+
+          <label>Password</label>
+          <input
+            name="password"
+            type="password"
+            placeholder="Enter your password"
+            required
+          >
+
+          <div class="auth-options">
+            <label class="remember">
+              <input
+                type="checkbox"
+                name="remember"
+                checked
+              >
+              Remember me
+            </label>
+
+            <a
+              class="forgot-link"
+              href="/forgot-password"
+            >
+              Forgot Password?
+            </a>
+          </div>
+
+          <button class="auth-submit">
+            Sign In →
+          </button>
+
+        </form>
+
+        <div class="auth-divider">OR</div>
+
+        <a class="auth-google" href="/auth/google">
+          <span style="font-size:23px;color:#4285f4">
+            G
+          </span>
+          Login with Google
+        </a>
+
+        <p class="auth-bottom">
+          Don't have an account?
+          <a href="/register">Get Started!</a>
+        </p>
+
+        <div class="auth-footer">
+          🛡️ Secure Login · ⚡ Instant Delivery · 24/7 Support
+          <br><br>
+          © 2026 ASSUU SMM PANEL. All Rights Reserved.
+        </div>
+
+      </div>
+    </div>
   `));
 });
 
