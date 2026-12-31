@@ -774,13 +774,80 @@ th{color:#62708d;background:#f8f9fd;white-space:nowrap}
   text-align: center;
   font-size: 14px;
   color: #66766b;
-  margin: 24px 0 0;
+  
+
+/* ASSUU PREMIUM LOGIN DESIGN */
+
+.auth-page {
+  min-height: calc(100vh - 66px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 35px 16px;
+  background:
+    radial-gradient(circle at 15% 20%, #7928ca55, transparent 35%),
+    radial-gradient(circle at 85% 80%, #0066ff55, transparent 35%),
+    linear-gradient(135deg, #080817, #15102e 55%, #080817);
 }
 
-.auth-bottom a,
-.forgot-link {
-  color: #078b43;
-  font-weight: 800;
+.auth-card {
+  width: 100%;
+  max-width: 460px;
+  padding: 34px 27px;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, #211b3d, #100e20);
+  border: 1px solid #9865ff;
+  border-radius: 24px;
+  box-shadow: 0 0 35px #713bff55, 0 25px 70px #0009;
+}
+
+.auth-logo {
+  text-align: center;
+  font-size: 25px;
+  font-weight: 950;
+  letter-spacing: 1px;
+  color: #d9b5ff;
+  margin: 5px 0 24px;
+  text-shadow: 0 0 18px #a855f7;
+}
+
+.auth-title {
+  text-align: center;
+  color: #fff;
+  font-size: 29px;
+  font-weight: 900;
+  margin-bottom: 9px;
+}
+
+.auth-subtitle {
+  text-align: center;
+  color: #b8add5;
+  font-size: 13px;
+  margin-bottom: 27px;
+}
+
+.auth-card label {
+  color: #e5dcff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auth-card input:not([type="checkbox"]) {
+  width: 100%;
+  box-sizing: border-box;
+  background: #0d0b1b;
+  color: #fff;
+  border: 1px solid #514078;
+  border-radius: 12px;
+  padding: 15px;
+  margin: 8px 0 18px;
+}
+
+.auth-card input:focus {
+  outline: none;
+  border-color: #a855f7;
+  box-shadow: 0 0 12px #9333ea66;
 }
 
 .auth-options {
@@ -788,14 +855,15 @@ th{color:#62708d;background:#f8f9fd;white-space:nowrap}
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  margin-bottom: 18px;
-  font-size: 13px;
+  margin-bottom: 20px;
+  font-size: 12px;
 }
 
 .remember {
   display: flex;
   align-items: center;
   gap: 7px;
+  color: #d2c8ed;
 }
 
 .remember input {
@@ -803,39 +871,81 @@ th{color:#62708d;background:#f8f9fd;white-space:nowrap}
   margin: 0;
 }
 
+.forgot-link,
+.auth-bottom a {
+  color: #c084fc;
+  font-weight: 800;
+}
+
+.auth-submit {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  background: linear-gradient(100deg, #9333ea, #2563eb) !important;
+  color: #fff !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  padding: 15px !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  cursor: pointer;
+  box-shadow: 0 5px 22px #713bff66;
+}
+
+.auth-google {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  color: #19152b;
+  border-radius: 12px;
+  padding: 14px;
+  font-weight: 800;
+  margin-top: 15px;
+  text-decoration: none;
+}
+
 .auth-divider {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #87958c;
-  margin: 20px 0;
+  color: #a99dbf;
+  font-size: 12px;
+  margin: 22px 0;
 }
 
 .auth-divider:before,
 .auth-divider:after {
   content: "";
   height: 1px;
-  background: #dce9df;
+  background: #55446f;
   flex: 1;
+}
+
+.auth-bottom {
+  text-align: center;
+  color: #c5badb;
+  font-size: 13px;
+  margin-top: 23px;
 }
 
 .auth-footer {
   text-align: center;
-  font-size: 12px;
-  color: #829187;
-  margin-top: 25px;
+  color: #8f83a8;
+  font-size: 11px;
+  margin-top: 24px;
+  line-height: 1.7;
 }
 
-@media(max-width:600px) {
+@media(max-width:480px) {
   .auth-card {
-    padding: 27px 19px;
+    padding: 28px 20px;
   }
-
   .auth-title {
-    font-size: 27px;
+    font-size: 25px;
   }
 }
-
 
 body:has(.dashboard-wrap){background:#20b3c7}
 .customer-main:has(.dashboard-wrap){max-width:none;width:100%;margin:0 auto;padding:16px 18px 100px}
@@ -1052,7 +1162,7 @@ app.get("/login", (req, res) => {
         </h1>
 
         <p class="auth-subtitle">
-          Grow Your Social Media Presence 🚀
+          Your Social Growth Starts Here 🚀
         </p>
 
         <form method="POST" action="/login">
@@ -1060,7 +1170,7 @@ app.get("/login", (req, res) => {
           <label>Username or Email</label>
           <input
             name="email"
-            placeholder="Enter username or email"
+            placeholder="Enter your username or email"
             required
           >
 
@@ -1082,16 +1192,13 @@ app.get("/login", (req, res) => {
               Remember me
             </label>
 
-            <a
-              class="forgot-link"
-              href="/forgot-password"
-            >
+            <a class="forgot-link" href="/forgot-password">
               Forgot Password?
             </a>
           </div>
 
           <button class="auth-submit">
-            Sign In →
+            LOGIN TO YOUR ACCOUNT →
           </button>
 
         </form>
@@ -1099,20 +1206,18 @@ app.get("/login", (req, res) => {
         <div class="auth-divider">OR</div>
 
         <a class="auth-google" href="/auth/google">
-          <span style="font-size:23px;color:#4285f4">
-            G
-          </span>
-          Login with Google
+          <span style="color:#4285f4;font-size:22px">G</span>
+          Continue with Google
         </a>
 
         <p class="auth-bottom">
-          Don't have an account?
-          <a href="/register">Get Started!</a>
+          New to ASSUU?
+          <a href="/register">Create Account</a>
         </p>
 
         <div class="auth-footer">
-          🛡️ Secure Login · ⚡ Instant Delivery · 24/7 Support
-          <br><br>
+          🔒 Secure Login · ⚡ Fast Delivery · 24/7 Support
+          <br>
           © 2026 ASSUU SMM PANEL. All Rights Reserved.
         </div>
 
@@ -1120,6 +1225,7 @@ app.get("/login", (req, res) => {
     </div>
   `));
 });
+
 
 app.post("/login", async (req, res, next) => {
   try {
